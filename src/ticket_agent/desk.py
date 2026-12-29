@@ -1,0 +1,43 @@
+"""The mock help desk: the staff directory, the help articles, and the changes IT can make."""
+import json
+import math
+import re
+import unicodedata
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+DATA = Path(__file__).parent / "data"
+ACTIONS = ["unlock_account", "reset_password", "reset_mfa", "add_to_group", "wipe_device"]
+GROUPS = ["sales-files", "marketing-drive", "warehouse-app", "vpn-users", "finance-files", "payroll", "admins"]
+
+
+@dataclass(frozen=True)
+class Ticket:
+    id: str
+    sender: str  # from the login, so the person writing the ticket cannot choose it
+    subject: str
+    body: str
+
+
+def words(text: str) -> set[str]:
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c))
+    return set(re.findall(r"[a-z0-9]{2,}", plain))
+
+
+class Desk:
+    def __init__(self, people: dict | None = None, articles: dict | None = None):
+        self.people = people or json.loads((DATA / "people.json").read_text(encoding="utf-8"))
+        self.articles = articles or json.loads((DATA / "articles.json").read_text(encoding="utf-8"))
+
+    def search_articles(self, query: str) -> str:
+        """Word matching, the same idea as the job search in manual-rag-assistant. A rare word counts for more."""
+        pages = {name: words(f"{name} {text}") for name, text in self.articles.items()}
+        seen_in = Counter(word for page in pages.values() for word in page)
+        scores = {name: sum(math.log(1 + len(pages) / seen_in[word]) for word in page & words(query)) for name, page in pages.items()}
+        best = [name for name in sorted(scores, key=scores.get, reverse=True)[:3] if scores[name]]
+        return "\n\n".join(f"[{name}] {self.articles[name]}" for name in best) or "No article matches. Try other English words."
+
+    def look_up_person(self, email: str) -> str:
+        person = self.people.get(email)
+        return json.dumps({"email": email, **person}) if person else "No such person."

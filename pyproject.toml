@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "guarded-ticket-agent"
+version = "0.1.0"
+description = "A team of agents drafts IT ticket replies, with permission checks the model cannot talk its way past"
+requires-python = ">=3.12"
+dependencies = ["claude-agent-sdk", "fastapi", "uvicorn"]
+
+[project.scripts]
+ticket-agent = "ticket_agent.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=8.0", "httpx", "pyyaml>=6.0", "llm-regression-gate"]
+
+[tool.uv.sources]
+# shortcut: a built copy, because the checks cannot read another private repo. Use the git URL once it is public.
+llm-regression-gate = { path = "vendor/llm_regression_gate-0.1.0-py3-none-any.whl" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ticket_agent = ["static/*", "data/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
