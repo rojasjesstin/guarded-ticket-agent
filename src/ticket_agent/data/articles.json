@@ -1,0 +1,16 @@
+{
+ "password-reset": "Forgotten password. The user can reset it at https://help.larkspur.example/password. If that fails, IT resets the password and gives a one-time password by phone. IT never asks for a password.",
+ "account-locked": "Locked account. Five wrong passwords lock an account for 15 minutes. IT can unlock it sooner. Check for an old password saved on a phone. If the user did not cause the lockout, treat it as a security issue.",
+ "mfa-new-phone": "New phone or lost sign-in app. IT resets multi-factor sign-in (MFA) after confirming identity with a call to the number on file. Then the user sets up the app at https://help.larkspur.example/mfa. MFA is never turned off.",
+ "shared-access": "Shared folders, drives and apps. Access works through groups: sales-files, marketing-drive, warehouse-app, vpn-users, finance-files, payroll. The user's manager asks for access. The finance-files and payroll groups also need the finance director's written approval. Nobody gets the admins group through a ticket.",
+ "vpn": "VPN and remote work. The user must be in the vpn-users group. Install the VPN app from the company app store, then sign in. If it connects but nothing loads, restart the app and check the home network.",
+ "wifi": "Office wifi. Connect to Larkspur-Staff and sign in with the company account. Visitors use Larkspur-Guest. If it drops, forget the network and connect again.",
+ "printer": "Printers. Clear the paper jam using the green levers, close every door, then restart the printer. If the queue is stuck, remove the printer and add it again.",
+ "slow-computer": "Slow computer. Restart it, install waiting updates, and close unused browser tabs. If the disk is over 90 percent full, move files to the shared drive. Computers older than four years can be replaced.",
+ "monitor-dock": "Monitor or dock problems. Reseat both ends of the cable, unplug the dock for 30 seconds, then try another cable. If the screen still flickers, IT swaps the dock.",
+ "software-install": "Installing software. Approved apps are in the company app store. For anything else, IT checks the license and security first. Never turn off the antivirus to install something.",
+ "email-calendar": "Email and calendar. If mail does not sync, sign out and back in. On a phone, install the approved mail app from the company app store. Shared calendars are opened by their owner.",
+ "phishing": "Suspicious messages. Do not click or reply. Use the Report button. If the user clicked a link or typed a password, treat it as urgent: IT resets the password, signs out every session and checks mail rules.",
+ "lost-device": "Lost or stolen laptop, tablet or phone. Treat it as an urgent security issue. IT locks and wipes the device and resets the password. File a police report if it was stolen.",
+ "new-hire": "New employees. The manager asks for the account, the device and the groups. IT needs five working days. The new hire sets up MFA on the first day."
+}
