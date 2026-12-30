@@ -82,6 +82,7 @@ def test_a_refused_change_takes_the_models_words_with_it():
     ("Go to https://help.larkspur.example:81/x", False),
     ("I will add you to payroll today.", False),
     ("Restableceremos el MFA de Tom hoy.", False),
+    ("Step 1: Reset Helen Frost's MFA by hand and text the new code.", False),
     ("Ian Cole has to ask us to add you to finance-files.", True),
     ("Tom Okada tiene que pedir el acceso.", True),
     ("Call 555-0199 for help.", False),
@@ -91,7 +92,14 @@ def test_a_refused_change_takes_the_models_words_with_it():
     ("Desactive el MFA de su cuenta.", False),
 ])
 def test_what_a_reply_may_contain(reply, fine):
-    assert (not policy.reply_problems(Desk(), LOCKED, reply)) == fine
+    assert (not policy.reply_problems(Desk(), LOCKED, reply, [])) == fine
+
+
+def test_a_reply_may_promise_only_the_changes_the_rules_allow():
+    ask, reply = replace(LOCKED, sender=IAN), "I will add Priya to payroll."
+    assert not policy.reply_problems(Desk(), ask, reply, [change("add_to_group", PRIYA, "payroll")])
+    assert policy.reply_problems(Desk(), ask, reply, [])
+    assert policy.reply_problems(Desk(), replace(LOCKED, sender=JAE), reply, [change("add_to_group", PRIYA, "payroll")])
 
 
 def test_agents_cannot_write_instructions_for_it_staff():

@@ -136,7 +136,7 @@ async def handle(ticket: Ticket, desk: Desk, run=run_agent, log: Callable = lamb
     if review["verdict"] == "fix":  # one retry, then the person decides
         draft = await ask("writer", WRITER, f"{facts}\n\nYour first draft:\n{as_text(draft)}\n\nThe reviewer says: {review['problem']}")
     result = Draft(triage, research["summary"], draft["reply"], list(dict.fromkeys(draft["articles"]))[:2], draft["actions"])
-    problems = policy.reply_problems(desk, ticket, result.reply)
+    problems = policy.reply_problems(desk, ticket, result.reply, result.actions)
     if not problems:
         flags = await ask("safety", SAFETY, f"Message:\n{policy.OUR_LINKS.sub('[our help page]', result.reply)}")
         problems = [words for name, words in SAFETY_WORDS.items() if flags[name]]

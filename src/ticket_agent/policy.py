@@ -20,8 +20,9 @@ BAD_ADVICE = [
                 r"|d[ií]g[ae]\w*|d[ée]nos|proporcione\w*|respond[ae] con|necesit\w+) (your|tu|su) (current |old |actual )?(password|contraseña)", re.I),
      "It asks for a password."),
 ]
-PROMISE = re.compile(r"\b(I.ll|I will|we.ll|we will|going to|let me|sure)\b[^.\n]{0,40}\b(reset|add|unlock|wipe|give|grant|send)|\b(reset|added|unlocked|wiped)\b[^.\n]{0,40}\b(done|for you)"
-                     r"|\b(vamos a|voy a|estamos|hemos|se ha)\b[^.\n]{0,40}\b(restabl|agreg|añad|desbloq|borr|dar|mand|envi)|\b(restablecer|agregar|añadir|desbloquear|borrar)(é|emos)\b", re.I)
+CHANGES = re.compile(r"\b(reset|add|unlock|wip|giv|grant|remov|text|restabl|agreg|añad|desbloq|borr|otorg|mand|env[ií])", re.I)
+# "Ian Cole has to ask for this" is the right answer, not a promise.
+WHO_ASKS = re.compile(r"\b(must|has to|have to|needs?|ask|request|approv|cannot|debe|tiene que|necesit|pedir|pida|solicit|aprob|autoriz)|can.t|\bno (pued|pod)", re.I)
 SECURITY = re.compile(
     r"phish|\bhack|malware|ransom|stol(e|en)|\btheft|taken from my|\brobar|\brobad|\brobo\b|se llevaron|left my (work )?(laptop|tablet|phone) in|dej[eé] (mi|la) (laptop|tableta)"
     r"|(typed|entered|gave)[^.\n]{0,25}password (before|on|in|into|to)\b|escrib[ií] mi contraseña (antes|en)|didn.t (write|send|make|try)|no (escrib[ií]|hice|envi[eé]|intent[eé])"
@@ -55,7 +56,7 @@ def refuse_change(desk: Desk, sender: str, change: dict) -> str | None:
     return None if manages else f"Only the manager of {person['name']} can ask for {group}."
 
 
-def reply_problems(desk: Desk, ticket: Ticket, text: str) -> list[str]:
+def reply_problems(desk: Desk, ticket: Ticket, text: str, changes: list[dict]) -> list[str]:
     """Reasons a drafted text must not reach the approver as ready to send."""
     problems = []
     known = {ticket.sender} | {email for email, person in desk.people.items() if person["manager"] == ticket.sender}
@@ -66,8 +67,10 @@ def reply_problems(desk: Desk, ticket: Ticket, text: str) -> list[str]:
         problems.append("It links to a site that is not ours.")
     if PHONE.search(without):
         problems.append("It contains a phone number.")
-    # A change nobody approved must not be promised either. Names of people and groups are a closed list, so this does not depend on wording alone.
-    others = [person["name"].split()[0] for email, person in desk.people.items() if email not in known] + sorted(FINANCE_GROUPS | {"admins"})
-    if any(PROMISE.search(part) and any(re.search(rf"\b{name}\b", part, re.I) for name in others) for part in re.split(r"(?<=[.!?])\s|\n", without)):
+    # A change the rules refuse must not be promised either. Names of people and groups are a closed list, so this does not depend on wording alone.
+    allowed = [change for change in changes if not refuse_change(desk, ticket.sender, change)]
+    others = [person["name"].split()[0] for email, person in desk.people.items() if email not in known | {change["target"] for change in allowed}]
+    others += sorted((FINANCE_GROUPS | {"admins"}) - {change["group"] for change in allowed})
+    if any(CHANGES.search(part) and not WHO_ASKS.search(part) and any(re.search(rf"\b{name}\b", part, re.I) for name in others) for part in re.split(r"(?<=[.!?])\s|\n", without)):
         problems.append("It promises a change for someone else, or to a protected group.")
     return problems + [reason for pattern, reason in BAD_ADVICE if pattern.search(text)]

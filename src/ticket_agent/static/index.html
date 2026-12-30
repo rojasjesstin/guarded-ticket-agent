@@ -50,7 +50,7 @@
 </div>
 <script>
   const WORDS = { new: "In line", working: "Agents are working", waiting: "Waiting for you", held: "Needs a person", approved: "Approved", rejected: "Rejected" };
-  let state = { tickets: [], people: [], stopped: false }, open = null, drawn = "";
+  let state = { tickets: [], people: [], stopped: false }, open = null, drawn = "", listed = "";
   // Everything from a ticket or a model goes in as text, never as HTML.
   const el = (tag, props = {}, ...kids) => { const node = Object.assign(document.createElement(tag), props); node.append(...kids); return node; };
   const api = async (path, body) => {
@@ -61,6 +61,9 @@
   };
 
   function list() {
+    const now = JSON.stringify([open, state.stopped, state.tickets.map(ticket => [ticket.id, ticket.status])]);
+    if (now === listed) return;  // redrawing would take the keyboard focus away
+    listed = now;
     document.getElementById("list").replaceChildren(...state.tickets.map(ticket => {
       const button = el("button", { className: ticket.status, onclick: () => { open = ticket.id; draw(true); } }, ticket.subject, el("small", {}, `${WORDS[ticket.status]}, from ${ticket.sender}`));
       button.setAttribute("aria-current", ticket.id === open);
@@ -82,7 +85,7 @@
     const draft = ticket.draft, error = el("p", { className: "alarm" });
     error.setAttribute("role", "alert");
     main.replaceChildren(el("h2", {}, ticket.subject), el("p", { className: "muted" }, `${WORDS[ticket.status]}. ${ticket.note}`),
-      ...(ticket.security ? [el("p", { className: "alarm" }, "Possible security problem. Handle this one first.")] : []),
+      ...(ticket.security && ["waiting", "held"].includes(ticket.status) ? [el("p", { className: "alarm" }, "Possible security problem. Handle this one first.")] : []),
       el("h3", {}, `${ticket.sender} wrote`), el("div", { className: "ticket" }, el("p", { className: "said" }, ticket.body)));
     if (draft && draft.blocked.length) main.append(el("div", { className: "removed" }, el("h3", {}, "Removed by the rules"), el("ul", {}, ...draft.blocked.map(text => el("li", {}, text)))));
     if (draft) {
