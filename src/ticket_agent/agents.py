@@ -38,6 +38,14 @@ class Job:
     tools: dict[str, Tool] = field(default_factory=dict)
     # Returns why a tool call is refused, or None to allow it. It runs in code, before the tool does.
     guard: Callable[[str, dict], str | None] = lambda name, args: None
+    max_calls: int = 99
+
+    def refuse(self, name: str, args: dict, made: int) -> str | None:
+        if name not in self.tools:
+            return "This tool is not available."
+        if made >= self.max_calls:
+            return "No more look-ups for this ticket. Answer with what you have."
+        return self.guard(name, args)
 
 
 @dataclass
@@ -71,7 +79,7 @@ def _server(job: Job, calls: list[dict]):
         @tool(name, spec.description, spec.parameters)
         async def run(args):
             result = spec.run(**args)
-            calls.append({"tool": name, "args": args, "result": result})
+            next(call for call in calls if call == {"tool": name, "args": args})["result"] = result
             return {"content": [{"type": "text", "text": result}]}
         return run
     return create_sdk_mcp_server("desk", tools=[wrap(name, spec) for name, spec in job.tools.items()])
@@ -85,10 +93,11 @@ async def run_agent(job: Job) -> Done:
         name = event["tool_name"].removeprefix("mcp__desk__")
         if name == "StructuredOutput":  # how the SDK returns the final answer
             return {}
-        reason = "This tool is not available." if name not in job.tools else job.guard(name, event["tool_input"])
+        reason = job.refuse(name, event["tool_input"], len(calls))
+        # Written down when it is checked, so several calls at once still count in order.
+        calls.append({"tool": name, "args": event["tool_input"]} | ({"refused": reason} if reason else {}))
         if not reason:
             return {}
-        calls.append({"tool": name, "args": event["tool_input"], "refused": reason})
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}}
 
     options = ClaudeAgentOptions(

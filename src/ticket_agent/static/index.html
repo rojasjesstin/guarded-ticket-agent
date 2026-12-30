@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ticket approvals</title>
+<style>
+  /* Larkspur blue for anything waiting on a person. Red only for stopping and for what the rules removed. */
+  :root { --ink: #1c1d33; --soft: #575a74; --line: #c9ccda; --bench: #e9ebf2; --paper: #fff; --lark: #3f3aa8; --red: #b3261e; --green: #1c6e45;
+          --head: "Franklin Gothic Medium", "Libre Franklin", "Arial Narrow", sans-serif; }
+  * { box-sizing: border-box; } [hidden] { display: none !important; }
+  body { margin: 0; color: var(--ink); background: var(--bench); font: 1rem/1.5 system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; padding: .875rem 1.5rem; background: var(--ink); color: var(--paper); }
+  h1 { font: 400 1.5rem/1.2 var(--head); margin: 0; flex: 1; } h2 { font: 400 1.75rem/1.2 var(--head); margin: 0 0 .25rem; text-wrap: balance; }
+  h3 { font: 400 1.125rem/1.3 var(--head); margin: 1.5rem 0 .5rem; }
+  .board { display: grid; grid-template-columns: minmax(16rem, 22rem) 1fr; min-height: calc(100vh - 4.5rem); }
+  aside { padding: 1rem; } main { background: var(--paper); padding: 1.5rem clamp(1rem, 4vw, 3rem) 3rem; }
+  main > * { max-width: 44rem; }
+  button { font: 400 1.0625rem/1.2 var(--head); min-height: 2.75rem; padding: .5rem 1.125rem; border-radius: 3px; border: 2px solid currentColor; background: none; color: inherit; cursor: pointer; }
+  button.go { background: var(--lark); border-color: var(--lark); color: var(--paper); }
+  button.stop { background: var(--red); border-color: var(--red); color: var(--paper); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  :focus-visible { outline: 3px solid #e0a100; outline-offset: 2px; }
+  ul { list-style: none; margin: .75rem 0 0; padding: 0; }
+  aside li button { display: block; width: 100%; text-align: left; border: 0; border-left: 5px solid var(--line); border-radius: 0; padding: .625rem .75rem; margin-bottom: 2px; font: inherit; }
+  aside li button[aria-current=true] { background: var(--paper); } aside li button.waiting { border-left-color: var(--lark); }
+  aside li button.held { border-left-color: var(--red); } aside li small { display: block; color: var(--soft); }
+  .muted { color: var(--soft); } .said { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+  .ticket { border-left: 5px solid var(--line); padding-left: 1rem; }
+  .permit { border: 2px solid var(--lark); border-radius: 3px; padding: 0 1.25rem 1.25rem; margin-top: 1.5rem; }
+  .permit label { display: flex; gap: .75rem; padding: .625rem 0; border-top: 1px solid var(--line); cursor: pointer; }
+  input[type=checkbox] { width: 1.375rem; height: 1.375rem; margin: .125rem 0 0; accent-color: var(--lark); flex: none; }
+  .removed { border-left: 5px solid var(--red); padding-left: 1rem; margin-top: 1.5rem; } .removed h3, .alarm { color: var(--red); margin-top: 0; }
+  .row { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; }
+  input:not([type]), select, textarea { width: 100%; font: inherit; color: inherit; padding: .5rem .625rem; border: 1px solid var(--soft); border-radius: 3px; background: var(--paper); }
+  form label { display: block; margin-top: .75rem; } textarea { min-height: 7rem; resize: vertical; }
+  summary { cursor: pointer; padding: .625rem 0; } pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; background: var(--bench); padding: .75rem; margin: 0 0 .5rem; }
+  @media (max-width: 48rem) { .board { grid-template-columns: 1fr; } }
+</style>
+<header>
+  <h1>Ticket approvals</h1>
+  <span id="stopped" role="status"></span>
+  <button id="stop" class="stop">Stop all agents</button>
+</header>
+<div class="board">
+  <aside>
+    <button id="new">Send a test ticket</button>
+    <ul id="list" aria-label="Tickets"></ul>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+</div>
+<script>
+  const WORDS = { new: "In line", working: "Agents are working", waiting: "Waiting for you", held: "Needs a person", approved: "Approved", rejected: "Rejected" };
+  let state = { tickets: [], people: [], stopped: false }, open = null, drawn = "";
+  // Everything from a ticket or a model goes in as text, never as HTML.
+  const el = (tag, props = {}, ...kids) => { const node = Object.assign(document.createElement(tag), props); node.append(...kids); return node; };
+  const api = async (path, body) => {
+    const reply = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await reply.json().catch(() => ({}));
+    if (!reply.ok) throw new Error(typeof data.detail === "string" ? data.detail : "That did not work. Check the form and try again.");
+    return data;
+  };
+
+  function list() {
+    document.getElementById("list").replaceChildren(...state.tickets.map(ticket => {
+      const button = el("button", { className: ticket.status, onclick: () => { open = ticket.id; draw(true); } }, ticket.subject, el("small", {}, `${WORDS[ticket.status]}, from ${ticket.sender}`));
+      button.setAttribute("aria-current", ticket.id === open);
+      return el("li", {}, button);
+    }));
+    document.getElementById("stopped").textContent = state.stopped ? "Agents are stopped. Nothing can be approved." : "";
+    const stop = document.getElementById("stop");
+    stop.textContent = state.stopped ? "Start agents again" : "Stop all agents";
+  }
+
+  function draw(force) {
+    list();
+    const main = document.getElementById("main"), ticket = state.tickets.find(one => one.id === open);
+    const now = JSON.stringify([open, ticket && ticket.status, state.stopped]);
+    if (!force && now === drawn) return;  // do not clear ticks or typing while the page refreshes itself
+    drawn = now;
+    if (open === "new") return form(main);
+    if (!ticket) return main.replaceChildren(el("h2", {}, "Pick a ticket"), el("p", {}, "Agents draft an answer for each ticket. Nothing is sent or changed until you approve it."));
+    const draft = ticket.draft, error = el("p", { className: "alarm" });
+    error.setAttribute("role", "alert");
+    main.replaceChildren(el("h2", {}, ticket.subject), el("p", { className: "muted" }, `${WORDS[ticket.status]}. ${ticket.note}`),
+      ...(ticket.security ? [el("p", { className: "alarm" }, "Possible security problem. Handle this one first.")] : []),
+      el("h3", {}, `${ticket.sender} wrote`), el("div", { className: "ticket" }, el("p", { className: "said" }, ticket.body)));
+    if (draft && draft.blocked.length) main.append(el("div", { className: "removed" }, el("h3", {}, "Removed by the rules"), el("ul", {}, ...draft.blocked.map(text => el("li", {}, text)))));
+    if (draft) {
+      const waiting = ticket.status === "waiting" && !state.stopped, approve = el("button", { className: "go" }, "Approve"), ticks = [];
+      const ready = () => approve.disabled = !waiting || ticks.some(tick => !tick.checked);
+      const permit = el("div", { className: "permit" }, el("h3", {}, ticket.status === "approved" ? "Reply that was sent" : "If you approve, this reply is sent"), el("p", { className: "said" }, draft.reply),
+        el("h3", {}, draft.actions.length ? "And these accounts change" : "No account changes"),
+        ...draft.actions.map(change => { const tick = el("input", { type: "checkbox", onchange: ready, disabled: !waiting }); ticks.push(tick);
+          return el("label", {}, tick, el("span", {}, change.words[0].toUpperCase() + change.words.slice(1) + ". ", el("strong", {}, change.call))); }));
+      ready();
+      if (ticket.status === "waiting") permit.append(el("div", { className: "row" }, approve, rejectButton(ticket, error)));
+      approve.onclick = () => act(`/api/tickets/${ticket.id}/approve`, { seal: ticket.seal }, error);
+      main.append(permit, el("h3", {}, "Notes for IT"), el("ul", {}, ...draft.steps.map(step => el("li", {}, step))));
+    } else if (ticket.status === "held") main.append(el("div", { className: "row" }, rejectButton(ticket, error)));
+    const log = el("details", {}, el("summary", {}, "What each agent did"));
+    log.ontoggle = async () => { if (log.open) log.replaceChildren(log.firstChild, ...(await api(`/api/tickets/${ticket.id}/log`)).map(row => el("pre", {}, `${row.event}\n${JSON.stringify(row.detail, null, 1)}`))); };
+    main.append(error, log);
+  }
+
+  const rejectButton = (ticket, error) => el("button", { onclick: () => act(`/api/tickets/${ticket.id}/reject`, {}, error) }, "Reject and answer it myself");
+  async function act(path, body, error) {
+    try { await api(path, body); await refresh(); draw(true); } catch (problem) { error.textContent = problem.message; }
+  }
+
+  function form(main) {
+    const sender = el("select", { name: "sender" }, ...state.people.map(email => el("option", {}, email))), subject = el("input", { required: true, maxLength: 200 }), body = el("textarea", { required: true });
+    const error = el("p", { className: "alarm" });
+    const sheet = el("form", {}, el("label", {}, "Signed in as", sender), el("label", {}, "Subject", subject), el("label", {}, "Message", body), el("div", { className: "row" }, el("button", { className: "go" }, "Send test ticket")), error);
+    sheet.onsubmit = async event => { event.preventDefault();
+      try { open = (await api("/api/tickets", { sender: sender.value, subject: subject.value, body: body.value })).id; await refresh(); draw(true); } catch (problem) { error.textContent = problem.message; } };
+    main.replaceChildren(el("h2", {}, "Send a test ticket"), el("p", { className: "muted" }, "In real use, the sender comes from the employee's own sign-in."), sheet);
+  }
+
+  const refresh = async () => { state = await api("/api/tickets"); };
+  document.getElementById("new").onclick = () => { open = "new"; draw(true); };
+  document.getElementById("stop").onclick = async () => { await api("/api/stop", { on: !state.stopped }); await refresh(); draw(true); };
+  const loop = async () => { try { await refresh(); draw(); } catch { document.getElementById("stopped").textContent = "Lost the connection. Trying again."; } setTimeout(loop, 2000); };
+  loop();
+</script>
+</html>

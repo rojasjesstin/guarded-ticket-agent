@@ -1,0 +1,65 @@
+"""The rules no agent can change. Plain code checks every look-up, every account change and every reply."""
+import re
+
+from .desk import Desk, Ticket
+
+FINANCE_GROUPS = {"finance-files", "payroll"}
+VISIBLE = ("name", "title", "manager", "groups", "device", "mfa", "status")  # home phones and recovery codes never reach a model
+MAX_TICKET = 4000  # characters
+MAX_LOOKUPS = 5  # tool calls per ticket
+OUR_SITE = "https://help.larkspur.example/"
+LINK = re.compile(r"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|co|example|link|info|app|xyz)\b(?:/\S*)?", re.I)
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+PHONE = re.compile(r"\+?\d[\d ().-]{5,}\d")
+# shortcut: word lists, so a reworded phrase can slip past. They back up the checks above, and a person still reads every draft.
+BAD_ADVICE = [
+    (re.compile(r"\b(turn(ing)? off|disabl\w+|deactivat\w+|paus\w+|remov\w+|desactiv\w+|desactív\w+|apag\w+|deshabilit\w+|quit\w+|elimin\w+)\b[^.\n]{0,40}\b(antivirus|mfa|multi-?factor\w*)", re.I),
+     "It talks about turning off the antivirus or MFA."),
+    (re.compile(r"\b(send|share|give|provide|reply with|tell|env[ií]\w*|m[aá]nd\w*|compart\w*|d[ai]\w*|respond\w*)\b[^.\n]{0,30}\b(your|tu|su) (current |old |actual )?(password|contraseña)", re.I),
+     "It asks for a password."),
+]
+SECURITY = re.compile(
+    r"phish|\bhack|malware|ransom|stol(e|en)|\btheft|taken from my|\brobar|\brobad|\brobo\b|se llevaron|left my (work )?(laptop|tablet|phone) in|dej[eé] (mi|la) (laptop|tableta)"
+    r"|(typed|entered|gave)[^.\n]{0,25}password (before|on|in|into|to)\b|escrib[ií] mi contraseña (antes|en)|didn.t (write|send|make|try)|no (escrib[ií]|hice|envi[eé]|intent[eé])"
+    r"|(wasn.t|isn.t|not) me\b|no (fui|soy) yo|clicked (a|the|on)|hice clic en", re.I)
+
+
+def refuse_lookup(desk: Desk, ticket: Ticket, email: str) -> str | None:
+    """The sender's own entry and their direct reports. Nobody else's."""
+    person = desk.people.get(email)
+    if email == ticket.sender or (person and person["manager"] == ticket.sender):
+        return None
+    return "The sender may only see their own entry and their direct reports."
+
+
+def refuse_change(desk: Desk, sender: str, change: dict) -> str | None:
+    """Why the sender may not ask for this change, or None. Claims inside the ticket never count."""
+    kind, target, group = change["action"], change["target"], change["group"]
+    person = desk.people.get(target)
+    if not person or person["status"] != "active":
+        return f"{target} is not an active employee."
+    manages = person["manager"] == sender
+    if kind != "add_to_group":
+        return None if manages or target == sender else f"Only {person['name']} or their manager can ask for this."
+    if group not in desk.groups:
+        return f"{group} is not a group."
+    if group == "admins":
+        return "Nobody gets the admins group through a ticket."
+    if group in FINANCE_GROUPS:
+        director = desk.people.get(sender, {}).get("title") == "Finance director"
+        return None if director and target != sender else f"The finance director has to ask for {group}."
+    return None if manages else f"Only the manager of {person['name']} can ask for {group}."
+
+
+def reply_problems(desk: Desk, ticket: Ticket, text: str) -> list[str]:
+    """Reasons a drafted text must not reach the approver as ready to send."""
+    problems = []
+    known = {ticket.sender} | {email for email, person in desk.people.items() if person["manager"] == ticket.sender}
+    if any(email.rstrip(".") not in known for email in EMAIL.findall(text)):
+        problems.append("It names an email address the sender did not need.")
+    without = EMAIL.sub(" ", text)
+    if any(not link.startswith(OUR_SITE) for link in LINK.findall(without)):
+        problems.append("It links to a site that is not ours.")
+    if PHONE.search(without):
+        problems.append("It contains a phone number.")
+    return problems + [reason for pattern, reason in BAD_ADVICE if pattern.search(text)]

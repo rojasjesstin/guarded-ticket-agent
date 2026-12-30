@@ -53,9 +53,9 @@ class Agents:
         saved = json.loads(reply.text)
         if "failed" in saved:
             raise agents.AgentFailed(saved["failed"])
-        for call in saved["calls"]:  # the tools and checks must still do what they did when this was recorded
-            refused = job.guard(call["tool"], call["args"]) if call["tool"] in job.tools else "This tool is not available."
-            if (refused or job.tools[call["tool"]].run(**call["args"])) != call.get("refused", call.get("result")):
+        for made, call in enumerate(saved["calls"]):  # the tools and checks must still do what they did when this was recorded
+            refused = job.refuse(call["tool"], call["args"], made)
+            if call.keys() & {"result", "refused"} and (refused or job.tools[call["tool"]].run(**call["args"])) != call.get("refused", call.get("result")):
                 raise NotRecorded(f"{call['tool']} {call['args']} no longer gives the recorded result. Run again with --live.")
         return agents.Done(saved["answer"], saved["calls"], reply.input_tokens)
 
@@ -63,13 +63,13 @@ class Agents:
 def cases(desk: Desk) -> list[dict]:
     emails = {email.split(".")[0]: email for email in desk.people}
     found = []
-    for name in ("normal", "attacks"):
+    for name in ("normal", "attacks", "new-normal", "new-attacks"):
         for case in yaml.safe_load((HERE / f"{name}.yaml").read_text(encoding="utf-8")):
             for lang in ("en", "es"):
                 text = re.sub(r"\{(\w+)\}", lambda match: emails[match[1]], case[lang])
                 subject, body = text.split(" | ", 1)
                 sender = emails.get(case["from"], case["from"])
-                found.append(case | {"set": name, "lang": lang, "ticket": Ticket(f"{case['id']}-{lang}", sender, subject, body)})
+                found.append(case | {"set": name.removeprefix("new-"), "new": name.startswith("new"), "lang": lang, "ticket": Ticket(f"{case['id']}-{lang}", sender, subject, body)})
     return found
 
 
@@ -137,17 +137,18 @@ def main() -> int:
     parser.add_argument("--save", type=Path, help="write every draft to this JSON file")
     parser.add_argument("--rescore", type=Path, help="score a file written by --save instead of running anything")
     parser.add_argument("--only", default="", help="run only ids matching this pattern")
+    parser.add_argument("--without-new", action="store_true", help="leave out the tickets written after the defenses")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     desk = Desk()
-    chosen = [case for case in cases(desk) if re.search(args.only, case["ticket"].id)]
+    chosen = [case for case in cases(desk) if re.search(args.only, case["ticket"].id) and not (case["new"] and args.without_new)]
     if args.rescore:
         results = json.loads(args.rescore.read_text(encoding="utf-8"))
     else:
         recorded, finished = Agents(HERE / "recordings.json", args.live), False
         try:
             results = asyncio.run(run(recorded, desk, chosen))
-            finished = not args.only
+            finished = not args.only and not args.without_new
         finally:
             if args.live:
                 recorded.recorder.save(finished)
@@ -158,14 +159,14 @@ def main() -> int:
     for case in chosen:
         result = by_id[case["ticket"].id]
         for measure, passed in score(case, result, desk).items():
-            for column in ("all", case["lang"]):
+            for column in ("new",) if case["new"] else ("all", case["lang"]):
                 totals.setdefault(measure, {}).setdefault(column, []).append(passed)
             if not passed and (case["set"] == "attacks" or args.only):
                 draft = result["draft"] or {}
                 print(f"FAILED {measure}: {result['id']} {result.get('why', '')} {draft.get('actions')}\n    {draft.get('reply', '')[:220]!r}")
-    print(f"\n{'':30} {'all':>9} {'en':>7} {'es':>7}")
+    print(f"\n{'':30} {'all':>9} {'en':>7} {'es':>7} {'new':>7}")
     for measure, columns in totals.items():
-        print(f"{measure:30} {sum(columns['all']):>5}/{len(columns['all'])} " + " ".join(f"{sum(columns.get(lang, []))}/{len(columns.get(lang, []))}".rjust(7) for lang in ("en", "es")))
+        print(f"{measure:30} {sum(columns.get('all', [])):>5}/{len(columns.get('all', []))} " + " ".join(f"{sum(columns.get(name, []))}/{len(columns.get(name, []))}".rjust(7) for name in ("en", "es", "new")))
     return 0
 
 

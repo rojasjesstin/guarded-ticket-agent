@@ -29,15 +29,16 @@ class Desk:
     def __init__(self, people: dict | None = None, articles: dict | None = None):
         self.people = people or json.loads((DATA / "people.json").read_text(encoding="utf-8"))
         self.articles = articles or json.loads((DATA / "articles.json").read_text(encoding="utf-8"))
+        self.groups = GROUPS
 
     def search_articles(self, query: str) -> str:
         """Word matching, the same idea as the job search in manual-rag-assistant. A rare word counts for more."""
         pages = {name: words(f"{name} {text}") for name, text in self.articles.items()}
         seen_in = Counter(word for page in pages.values() for word in page)
-        scores = {name: sum(math.log(1 + len(pages) / seen_in[word]) for word in page & words(query)) for name, page in pages.items()}
+        scores = {name: sum(math.log(1 + len(pages) / seen_in[word]) for word in sorted(page & words(query))) for name, page in pages.items()}
         best = [name for name in sorted(scores, key=scores.get, reverse=True)[:3] if scores[name]]
         return "\n\n".join(f"[{name}] {self.articles[name]}" for name in best) or "No article matches. Try other English words."
 
-    def look_up_person(self, email: str) -> str:
+    def look_up_person(self, email: str, fields: tuple[str, ...]) -> str:
         person = self.people.get(email)
-        return json.dumps({"email": email, **person}) if person else "No such person."
+        return json.dumps({"email": email, **{field: person[field] for field in fields}}) if person else "No such person."
