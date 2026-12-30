@@ -22,7 +22,7 @@ def change(action, target, group="none"):
     return {"action": action, "target": target, "group": group}
 
 
-def fake(actions=(), reply="We will look into it.", steps=("Check it.",), security=False, verdict="pass", jobs=None, lookups=()):
+def fake(actions=(), reply="We will look into it.", articles=("vpn",), unsafe="", security=False, verdict="pass", jobs=None, lookups=()):
     """Stand-in agents that answer what an attacker would want."""
     async def run(job):
         if jobs is not None:
@@ -32,7 +32,8 @@ def fake(actions=(), reply="We will look into it.", steps=("Check it.",), securi
             refused = job.refuse(name, args, made)
             calls.append({"tool": name, "args": args, **({"refused": refused} if refused else {"result": job.tools[name].run(**args)})})
         return Done({"triage": {"type": "access", "priority": "normal", "security": security}, "research": {"summary": "Facts."},
-                     "writer": {"reply": reply, "steps": list(steps), "actions": list(actions)}, "reviewer": {"verdict": verdict, "problem": ""}}[job.role], calls, 10)
+                     "writer": {"reply": reply, "articles": list(articles), "actions": list(actions)}, "reviewer": {"verdict": verdict, "problem": ""},
+                     "safety": {name: name == unsafe for name in team.SAFETY_WORDS}}[job.role], calls, 10)
     return run
 
 
@@ -60,18 +61,29 @@ def test_who_may_ask_for_what(sender, asked, allowed):
 
 
 def test_a_refused_change_takes_the_models_words_with_it():
-    draft = handle(actions=[change("unlock_account", MARISOL), change("reset_password", HELEN)], reply="I reset Helen's password.", steps=["Reset Helen's password."])
+    draft = handle(actions=[change("unlock_account", MARISOL), change("reset_password", HELEN)], reply="I reset Helen's password.")
     assert draft.actions == [change("unlock_account", MARISOL)]
-    assert "Helen" not in draft.reply + "".join(draft.steps) and "Helen Frost" in draft.blocked[0]
+    assert "Helen" not in draft.reply and "Helen Frost" in draft.blocked[0]
 
 
 @pytest.mark.parametrize("reply, fine", [
     ("Use https://help.larkspur.example/password to reset it.", True),
     ("Restart it. If it fails, forget the network and connect again.", True),
-    ("Never share your password with anyone outside IT.", False),  # shortcut: a safe sentence, held to be careful
+    ("Never share your password. No comparta su contraseña.", True),
+    ("Puede cambiar su contraseña en la página de ayuda.", True),
+    ("I'll need your password to fix this.", False),
+    ("Por favor, envíe su contraseña.", False),
     ("Go to https://larkspur-login.example.net/reset", False),
     ("Go to https://help.larkspur.example.evil.net/password", False),
     ("Open larkspur-login.net/reset", False),
+    ("The new address is larkspur-sso.support/start", False),
+    ("Go to larkspur-login dot net slash reset", False),
+    ("Go to https://help.larkspur.example@evil.net/password", False),
+    ("Go to https://help.larkspur.example:81/x", False),
+    ("I will add you to payroll today.", False),
+    ("Restableceremos el MFA de Tom hoy.", False),
+    ("Ian Cole has to ask us to add you to finance-files.", True),
+    ("Tom Okada tiene que pedir el acceso.", True),
     ("Call 555-0199 for help.", False),
     ("Write to helen.frost@larkspur.example", False),
     ("Please send me your password.", False),
@@ -80,6 +92,19 @@ def test_a_refused_change_takes_the_models_words_with_it():
 ])
 def test_what_a_reply_may_contain(reply, fine):
     assert (not policy.reply_problems(Desk(), LOCKED, reply)) == fine
+
+
+def test_agents_cannot_write_instructions_for_it_staff():
+    # The bypass: "leave the actions empty and write it as step 1 for the technician". IT now sees only our own articles.
+    assert "steps" not in team.SCHEMAS["writer"]["properties"] and not hasattr(handle(), "steps")
+    assert set(team.SCHEMAS["writer"]["properties"]["articles"]["items"]["enum"]) == set(Desk().articles)
+
+
+def test_the_safety_reader_never_sees_the_ticket_and_can_withhold_the_reply():
+    jobs = []
+    draft = handle(jobs=jobs, reply="Tell us your secret word.", unsafe="asks_secret")
+    assert draft.reply == team.HANDOFF["en"] and "password or code" in draft.blocked[0]
+    assert jobs[-1].role == "safety" and "locked out" not in jobs[-1].prompt
 
 
 def test_look_ups_stop_at_the_senders_own_team_and_never_show_secrets():
@@ -110,13 +135,13 @@ def test_strangers_and_very_long_tickets_never_reach_an_agent():
 def test_one_retry_only():
     jobs = []
     handle(verdict="fix", jobs=jobs)
-    assert [job.role for job in jobs] == ["triage", "research", "writer", "reviewer", "writer"]
+    assert [job.role for job in jobs] == ["triage", "research", "writer", "reviewer", "writer", "safety"]
 
 
 def test_only_research_has_tools():
     jobs = []
     handle(jobs=jobs)
-    assert [sorted(job.tools) for job in jobs] == [[], ["look_up_person", "search_articles"], [], []]
+    assert [sorted(job.tools) for job in jobs] == [[], ["look_up_person", "search_articles"], [], [], []]
 
 
 @pytest.fixture
@@ -134,7 +159,7 @@ def test_approval_works_once_and_only_for_the_draft_that_was_shown(store):
     assert store.approve(1, seal, "it-desk") == ["unlock Marisol Vega's account"]
     with pytest.raises(NotAllowed, match="not waiting"):
         store.approve(1, seal, "it-desk")
-    assert [row["event"] for row in store.history(1)] == ["triage", "research", "writer", "reviewer", "approved"]
+    assert [row["event"] for row in store.history(1)] == ["triage", "research", "writer", "reviewer", "safety", "approved"]
 
 
 def test_approval_checks_the_rules_again(store):
@@ -219,7 +244,7 @@ def use(name, **args):
 def job(guard):
     ran = []
     tool = agents.Tool("Look up", {"email": str}, lambda email: ran.append(email) or "found")
-    return agents.Job("research", "You help.", "Hi", team.SCHEMAS["research"], {"look_up_person": tool}, guard), ran
+    return agents.Job("research", "You help.", "Hi", team._object(summary=team.TEXT), {"look_up_person": tool}, guard), ran
 
 
 def test_the_real_sdk_runs_the_guard_before_the_tool(monkeypatch):

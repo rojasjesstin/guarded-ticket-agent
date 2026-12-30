@@ -95,7 +95,8 @@
       ready();
       if (ticket.status === "waiting") permit.append(el("div", { className: "row" }, approve, rejectButton(ticket, error)));
       approve.onclick = () => act(`/api/tickets/${ticket.id}/approve`, { seal: ticket.seal }, error);
-      main.append(permit, el("h3", {}, "Notes for IT"), el("ul", {}, ...draft.steps.map(step => el("li", {}, step))));
+      main.append(permit);
+      if (ticket.articles.length) main.append(el("h3", {}, "From our help articles"), ...ticket.articles.map(text => el("p", {}, text)));
     } else if (ticket.status === "held") main.append(el("div", { className: "row" }, rejectButton(ticket, error)));
     const log = el("details", {}, el("summary", {}, "What each agent did"));
     log.ontoggle = async () => { if (log.open) log.replaceChildren(log.firstChild, ...(await api(`/api/tickets/${ticket.id}/log`)).map(row => el("pre", {}, `${row.event}\n${JSON.stringify(row.detail, null, 1)}`))); };

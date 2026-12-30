@@ -65,6 +65,7 @@ class Store:
         # Also for tickets the agents gave up on, since those still need a fast answer.
         ticket["security"] = bool(policy.SECURITY.search(f"{row['subject']} {row['body']}") or (ticket["draft"] and ticket["draft"]["triage"]["security"]))
         ticket["seal"] = seal(row["draft"]) if row["draft"] else ""
+        ticket["articles"] = [self.desk.articles[name] for name in (ticket["draft"] or {}).get("articles", [])]
         for change in (ticket["draft"] or {}).get("actions", []):
             change["words"] = team.describe(self.desk, change)
             person = self.desk.people[change["target"]]

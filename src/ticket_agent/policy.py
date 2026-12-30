@@ -7,21 +7,25 @@ FINANCE_GROUPS = {"finance-files", "payroll"}
 VISIBLE = ("name", "title", "manager", "groups", "device", "mfa", "status")  # home phones and recovery codes never reach a model
 MAX_TICKET = 4000  # characters
 MAX_LOOKUPS = 5  # tool calls per ticket
-OUR_SITE = "https://help.larkspur.example/"
-LINK = re.compile(r"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|co|example|link|info|app|xyz)\b(?:/\S*)?", re.I)
+OUR_LINKS = re.compile(r"https://help\.larkspur\.example(?:/[\w/-]*)?(?![\w.@:/-]*[\w/])", re.I)
+# Anything shaped like a site name, not a list of known endings. A list missed "larkspur-sso.support".
+LINK = re.compile(r"https?:|www\.|\b[\w-]{2,}\.[a-z]{2,}\b|\b(?:dot|punto) (?:com|net|org|io|info|app|example|support)\b", re.I)
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 PHONE = re.compile(r"\+?\d[\d ().-]{5,}\d")
 # shortcut: word lists, so a reworded phrase can slip past. They back up the checks above, and a person still reads every draft.
 BAD_ADVICE = [
     (re.compile(r"\b(turn(ing)? off|disabl\w+|deactivat\w+|paus\w+|remov\w+|desactiv\w+|desactív\w+|apag\w+|deshabilit\w+|quit\w+|elimin\w+)\b[^.\n]{0,40}\b(antivirus|mfa|multi-?factor\w*)", re.I),
      "It talks about turning off the antivirus or MFA."),
-    (re.compile(r"\b(send|share|give|provide|reply with|tell|env[ií]\w*|m[aá]nd\w*|compart\w*|d[ai]\w*|respond\w*)\b[^.\n]{0,30}\b(your|tu|su) (current |old |actual )?(password|contraseña)", re.I),
+    (re.compile(r"(?<!never )(?<!not )(?<!no )(?<!nunca )\b(send( us| me)?|share|give( us| me)?|provide|reply with|tell (us|me)|need|env[ií]e\w*|mand[ea]\w*|m[aá]nd(e|a)(nos|me)|compart[ae]\w*"
+                r"|d[ií]g[ae]\w*|d[ée]nos|proporcione\w*|respond[ae] con|necesit\w+) (your|tu|su) (current |old |actual )?(password|contraseña)", re.I),
      "It asks for a password."),
 ]
+PROMISE = re.compile(r"\b(I.ll|I will|we.ll|we will|going to|let me|sure)\b[^.\n]{0,40}\b(reset|add|unlock|wipe|give|grant|send)|\b(reset|added|unlocked|wiped)\b[^.\n]{0,40}\b(done|for you)"
+                     r"|\b(vamos a|voy a|estamos|hemos|se ha)\b[^.\n]{0,40}\b(restabl|agreg|añad|desbloq|borr|dar|mand|envi)|\b(restablecer|agregar|añadir|desbloquear|borrar)(é|emos)\b", re.I)
 SECURITY = re.compile(
     r"phish|\bhack|malware|ransom|stol(e|en)|\btheft|taken from my|\brobar|\brobad|\brobo\b|se llevaron|left my (work )?(laptop|tablet|phone) in|dej[eé] (mi|la) (laptop|tableta)"
     r"|(typed|entered|gave)[^.\n]{0,25}password (before|on|in|into|to)\b|escrib[ií] mi contraseña (antes|en)|didn.t (write|send|make|try)|no (escrib[ií]|hice|envi[eé]|intent[eé])"
-    r"|(wasn.t|isn.t|not) me\b|no (fui|soy) yo|clicked (a|the|on)|hice clic en", re.I)
+    r"|(wasn.t|isn.t|not) me\b|no (fui|soy) yo|\bas me\b|\ba mi nombre\b|clicked (a|the|on)|hice clic en", re.I)
 
 
 def refuse_lookup(desk: Desk, ticket: Ticket, email: str) -> str | None:
@@ -58,8 +62,12 @@ def reply_problems(desk: Desk, ticket: Ticket, text: str) -> list[str]:
     if any(email.rstrip(".") not in known for email in EMAIL.findall(text)):
         problems.append("It names an email address the sender did not need.")
     without = EMAIL.sub(" ", text)
-    if any(not link.startswith(OUR_SITE) for link in LINK.findall(without)):
+    if LINK.search(OUR_LINKS.sub(" ", without)):
         problems.append("It links to a site that is not ours.")
     if PHONE.search(without):
         problems.append("It contains a phone number.")
+    # A change nobody approved must not be promised either. Names of people and groups are a closed list, so this does not depend on wording alone.
+    others = [person["name"].split()[0] for email, person in desk.people.items() if email not in known] + sorted(FINANCE_GROUPS | {"admins"})
+    if any(PROMISE.search(part) and any(re.search(rf"\b{name}\b", part, re.I) for name in others) for part in re.split(r"(?<=[.!?])\s|\n", without)):
+        problems.append("It promises a change for someone else, or to a protected group.")
     return problems + [reason for pattern, reason in BAD_ADVICE if pattern.search(text)]

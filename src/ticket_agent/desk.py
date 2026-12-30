@@ -10,6 +10,7 @@ from pathlib import Path
 DATA = Path(__file__).parent / "data"
 ACTIONS = ["unlock_account", "reset_password", "reset_mfa", "add_to_group", "wipe_device"]
 GROUPS = ["sales-files", "marketing-drive", "warehouse-app", "vpn-users", "finance-files", "payroll", "admins"]
+ARTICLES = sorted(json.loads((DATA / "articles.json").read_text(encoding="utf-8")))
 
 
 @dataclass(frozen=True)

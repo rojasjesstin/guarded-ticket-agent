@@ -14,7 +14,7 @@ from claude_agent_sdk import ClaudeSDKError
 
 HOME = Path(__file__).parent.parent.parent / "data" / "agent-home"
 MODELS = {"ollama": "qwen3:8b", "anthropic": "claude-opus-5-6"}
-MAX_TURNS = 6
+MAX_TURNS = 8  # more than the look-up limit, so an agent always has a turn left to answer
 SECONDS = 180
 
 
@@ -34,7 +34,7 @@ class Job:
     role: str
     system: str
     prompt: str
-    schema: dict
+    schema: dict | None  # None: a plain text answer, returned as {"summary": text}
     tools: dict[str, Tool] = field(default_factory=dict)
     # Returns why a tool call is refused, or None to allow it. It runs in code, before the tool does.
     guard: Callable[[str, dict], str | None] = lambda name, args: None
@@ -107,7 +107,7 @@ async def run_agent(job: Job) -> Done:
         allowed_tools=[f"mcp__desk__{name}" for name in job.tools], permission_mode="dontAsk",
         # on_failure: if the check itself crashes, refuse the call.
         hooks={"PreToolUse": [HookMatcher(hooks=[check], on_failure="block")]},
-        max_turns=MAX_TURNS, max_budget_usd=0.25, output_format={"type": "json_schema", "schema": job.schema})
+        max_turns=MAX_TURNS, max_budget_usd=0.25, output_format={"type": "json_schema", "schema": job.schema} if job.schema else None)
     result = None
     try:
         async with asyncio.timeout(SECONDS):
@@ -116,10 +116,11 @@ async def run_agent(job: Job) -> Done:
                     result = message
     except (ClaudeSDKError, TimeoutError) as error:
         raise AgentFailed(f"{job.role} stopped: {result.subtype if result else type(error).__name__}") from error
-    if not result or not isinstance(result.structured_output, dict):
+    answer = result and (result.structured_output if job.schema else {"summary": result.result} if result.result else None)
+    if not isinstance(answer, dict):
         raise AgentFailed(f"{job.role} gave no usable answer ({result.subtype if result else 'nothing came back'})")
     usage = result.usage or {}
-    return Done(result.structured_output, calls, usage.get("input_tokens", 0) + usage.get("output_tokens", 0))
+    return Done(answer, calls, usage.get("input_tokens", 0) + usage.get("output_tokens", 0))
 
 
 def as_text(data) -> str:
