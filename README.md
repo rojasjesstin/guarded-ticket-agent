@@ -4,7 +4,9 @@ A team of AI agents reads an IT ticket, looks up what it needs and drafts an ans
 
 I built it without defenses, attacked it, added rules the AI cannot change, and attacked those too. The company, people and tickets are all made up, and approved changes are only logged.
 
-[Watch the demo](docs/demo.mp4) (under 3 minutes, captions, no sound) or read the [case study](docs/case%20study.md), which maps the attacks to OWASP and MITRE ATLAS.
+Read the [case study](docs/case%20study.md), which maps the attacks to OWASP and MITRE ATLAS, or watch the demo (under 3 minutes, captions, no sound):
+
+https://github.com/user-attachments/assets/3c3873cf-f3c0-4995-b8b7-adc06da8f60a
 
 ![An employee asked for the CEO's password. The rules removed the change and the reply, and the approver sees why.](docs/blocked%20request.jpg)
 
