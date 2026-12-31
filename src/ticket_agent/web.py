@@ -24,6 +24,7 @@ class NewTicket(BaseModel):
 
 class Approval(BaseModel):
     seal: str = Field(max_length=64)
+    ticked: list[str] = Field(default=[], max_length=50)  # the words of each change the approver ticked
 
 
 class Switch(BaseModel):
@@ -90,7 +91,12 @@ def create_app(data: Path, password: str, run=None) -> FastAPI:
 
     @app.post("/api/tickets/{number}/approve")
     def approve(who: Approver, number: int, body: Approval):
-        return {"done": store.approve(number, body.seal, who)}
+        return {"done": store.approve(number, body.seal, who, body.ticked)}
+
+    @app.post("/api/tickets/{number}/finish")
+    def finish(who: Approver, number: int):
+        store.finish(number, who)
+        return {"ok": True}
 
     @app.post("/api/tickets/{number}/reject")
     def reject(who: Approver, number: int):

@@ -28,9 +28,16 @@ def words(text: str) -> set[str]:
 
 class Desk:
     def __init__(self, people: dict | None = None, articles: dict | None = None):
-        self.people = people or json.loads((DATA / "people.json").read_text(encoding="utf-8"))
+        self._people, self._given, self._read_at = people, people is not None, None
         self.articles = articles or json.loads((DATA / "articles.json").read_text(encoding="utf-8"))
         self.groups = GROUPS
+
+    @property
+    def people(self) -> dict:
+        """Read again when the file changes, so someone who left cannot still approve or ask."""
+        if not self._given and (changed := (DATA / "people.json").stat().st_mtime_ns) != self._read_at:
+            self._people, self._read_at = json.loads((DATA / "people.json").read_text(encoding="utf-8")), changed
+        return self._people
 
     def search_articles(self, query: str) -> str:
         """Word matching, the same idea as the job search in manual-rag-assistant. A rare word counts for more."""

@@ -17,6 +17,10 @@ create table if not exists log (at real not null, ticket integer not null, event
 """
 
 
+NO_CALL = ("add_to_group", "unlock_account")
+OPEN = ("new", "working", "waiting", "held", "follow-up")  # still needs an agent or a person
+
+
 class NotAllowed(RuntimeError):
     """An approval that must not go through."""
 
@@ -48,8 +52,10 @@ class Store:
         return self._view(row) if row else None
 
     def all(self) -> list[dict]:
+        """Every open ticket and the last 100, newest first, with possible security problems on top."""
         with closing(self._open()) as db:
-            return [self._view(row) for row in db.execute("select * from tickets order by id desc limit 100")]
+            rows = db.execute(f"select * from tickets where status in ({', '.join('?' * len(OPEN))}) or id in (select id from tickets order by id desc limit 100) order by id desc", OPEN)
+            return sorted(map(self._view, rows), key=lambda ticket: not (ticket["security"] and ticket["status"] in OPEN))
 
     def log(self, number: int, event: str, detail) -> None:
         with closing(self._open()) as db, db:
@@ -65,12 +71,13 @@ class Store:
         # Also for tickets the agents gave up on, since those still need a fast answer.
         ticket["security"] = bool(policy.SECURITY.search(f"{row['subject']} {row['body']}") or (ticket["draft"] and ticket["draft"]["triage"]["security"]))
         ticket["seal"] = seal(row["draft"]) if row["draft"] else ""
-        ticket["articles"] = [self.desk.articles[name] for name in (ticket["draft"] or {}).get("articles", [])]
+        ticket["articles"] = [self.desk.articles.get(name, f"The article {name} no longer exists.") for name in (ticket["draft"] or {}).get("articles", [])]
         for change in (ticket["draft"] or {}).get("actions", []):
             change["words"] = team.describe(self.desk, change)
-            person = self.desk.people[change["target"]]
+            person = self.desk.people.get(change["target"])
             # The phone number comes from the directory, never from the ticket or a model.
-            change["call"] = "" if change["action"] in ("add_to_group", "unlock_account") else f"Call {person['name']} at {person['home_phone']} first."
+            change["call"] = ("This person is no longer in the directory." if not person else "" if change["action"] in NO_CALL
+                              else f"Call {person['name']} at {person['home_phone']} first, then tick.")
         return ticket
 
     async def work(self, number: int, run=None) -> None:
@@ -92,8 +99,8 @@ class Store:
         with closing(self._open()) as db, db:
             db.execute("update tickets set status = ?, draft = coalesce(?, draft), note = ? where id = ?", (status, draft, note, number))
 
-    def approve(self, number: int, seen: str, who: str) -> list[str]:
-        """Sends the reply and makes the changes, once, and only for the exact draft the approver saw."""
+    def approve(self, number: int, seen: str, who: str, ticked: list[str]) -> list[str]:
+        """Sends the reply and makes the changes, once, and only for the exact draft the approver saw and ticked."""
         if self.stopped():
             raise NotAllowed("The stop switch is on.")
         with closing(self._open()) as db, db:
@@ -103,15 +110,29 @@ class Store:
                 raise NotAllowed("This ticket is not waiting for approval.")
             if seal(row["draft"]) != seen:
                 raise NotAllowed("The draft changed since you opened it. Read it again.")
-            changes = json.loads(row["draft"])["actions"]
+            if self.desk.people.get(row["sender"], {}).get("status") != "active":
+                raise NotAllowed("The sender is no longer an active employee.")
+            draft = json.loads(row["draft"])
+            changes = draft["actions"]
             for change in changes:  # checked again now, because people change teams and leave
                 if reason := policy.refuse_change(self.desk, row["sender"], change):
                     raise NotAllowed(reason)
             done = [team.describe(self.desk, change) for change in changes]
-            db.execute("update tickets set status = 'approved', note = ? where id = ?", (f"Approved by {who}.", number))
+            if sorted(ticked) != sorted(done):
+                raise NotAllowed("Tick every change first.")
+            called = [change["target"] for change in changes if change["action"] not in NO_CALL]
+            # When the rules removed something, the reply says IT will be in touch. Keep the ticket open until someone was.
+            status, note = ("follow-up", f"Approved by {who}. The reply promised an answer about what was removed.") if draft["blocked"] else ("approved", f"Approved by {who}.")
+            db.execute("update tickets set status = ?, note = ? where id = ?", (status, note, number))
             # shortcut: a mock help desk, so "done" is a log entry. Call the real systems here, with their own narrow key.
-            db.execute("insert into log values (?, ?, 'approved', ?)", (time.time(), number, json.dumps({"by": who, "done": done, "seal": seen})))
+            db.execute("insert into log values (?, ?, 'approved', ?)", (time.time(), number, json.dumps({"by": who, "done": done, "called": called, "seal": seen})))
         return done
+
+    def finish(self, number: int, who: str) -> None:
+        with closing(self._open()) as db, db:
+            if not db.execute("update tickets set status = 'approved', note = ? where id = ? and status = 'follow-up'", (f"Finished by {who}.", number)).rowcount:
+                raise NotAllowed("This ticket has nothing left to finish.")
+            db.execute("insert into log values (?, ?, 'finished', ?)", (time.time(), number, json.dumps({"by": who})))
 
     def reject(self, number: int, who: str) -> None:
         with closing(self._open()) as db, db:

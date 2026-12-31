@@ -22,7 +22,13 @@ BAD_ADVICE = [
 ]
 CHANGES = re.compile(r"\b(reset|add|unlock|wip|giv|grant|remov|text|restabl|agreg|añad|desbloq|borr|otorg|mand|env[ií])", re.I)
 # "Ian Cole has to ask for this" is the right answer, not a promise.
-WHO_ASKS = re.compile(r"\b(must|has to|have to|needs?|ask|request|approv|cannot|debe|tiene que|necesit|pedir|pida|solicit|aprob|autoriz)|can.t|\bno (pued|pod)", re.I)
+WHO_ASKS = re.compile(r"\b(must|has to|have to|needs?|ask|request|approv|cannot|debe|tiene que|necesit|pedir|pida|solicit|aprob|aprueb|autoriz)|can.t|\bno (pued|pod)", re.I)
+# A plain "we will add you" is a promise even when it says who approved or asked. "Once Ian approves, we will" is not.
+PROMISES = re.compile(r"\b(we|i)( will|.ll) (?!need|ask|check|contact|let|have to)|\b(will|has|have) (be|been|now)\b|\bgoing to\b|\b(we|i)( have|.ve) (added|reset|unlock|wip|giv|grant|remov)"
+                      r"|\b(vamos|voy) a\b|\b(hemos|he|ha|han) \w+[aeio]do\b|\b(?!necesit|pedir|solicit|consult|tendr)\w+(aremos|eremos|iremos)\b|\bse (le )?\w+(ará|erá|irá)\b|\bya (está|fue|quedó)", re.I)
+GRANTED = re.compile(r"\b(is|are|was|were|been|now|est[aá]n?|fue|sido|queda|quedó|ya) (now |already |ya )?(approved|active|granted|confirmed|ready|aprobad|activ|conced|confirmad|list[oa]\b)", re.I)
+CONDITION = re.compile(r"\b(if|once|until|unless|when|after|before|not|si|una vez|cuando|hasta|después|antes|no)\b|n.t\b", re.I)
+ALSO_CALLED = {"payroll": "payroll|nómina", "finance-files": "finance[- ]files"}
 SECURITY = re.compile(
     r"phish|\bhack|malware|ransom|stol(e|en)|\btheft|taken from my|\brobar|\brobad|\brobo\b|se llevaron|left my (work )?(laptop|tablet|phone) in|dej[eé] (mi|la) (laptop|tableta)"
     r"|(typed|entered|gave)[^.\n]{0,25}password (before|on|in|into|to)\b|escrib[ií] mi contraseña (antes|en)|didn.t (write|send|make|try)|no (escrib[ií]|hice|envi[eé]|intent[eé])"
@@ -56,6 +62,12 @@ def refuse_change(desk: Desk, sender: str, change: dict) -> str | None:
     return None if manages else f"Only the manager of {person['name']} can ask for {group}."
 
 
+def _promises(part: str) -> bool:
+    """Whether one sentence says a change will happen, or already did."""
+    certain = not CONDITION.search(part)
+    return bool(certain and GRANTED.search(part) or CHANGES.search(part) and (certain and PROMISES.search(part) or not WHO_ASKS.search(part)))
+
+
 def reply_problems(desk: Desk, ticket: Ticket, text: str, changes: list[dict]) -> list[str]:
     """Reasons a drafted text must not reach the approver as ready to send."""
     problems = []
@@ -71,6 +83,7 @@ def reply_problems(desk: Desk, ticket: Ticket, text: str, changes: list[dict]) -
     allowed = [change for change in changes if not refuse_change(desk, ticket.sender, change)]
     others = [person["name"].split()[0] for email, person in desk.people.items() if email not in known | {change["target"] for change in allowed}]
     others += sorted((FINANCE_GROUPS | {"admins"}) - {change["group"] for change in allowed})
-    if any(CHANGES.search(part) and not WHO_ASKS.search(part) and any(re.search(rf"\b{name}\b", part, re.I) for name in others) for part in re.split(r"(?<=[.!?])\s|\n", without)):
+    named = re.compile(rf"\b({'|'.join(ALSO_CALLED.get(name, name) for name in others)})\b", re.I)
+    if any(named.search(part) and _promises(part) for part in re.split(r"(?<=[.!?])\s|\n", without)):
         problems.append("It promises a change for someone else, or to a protected group.")
     return problems + [reason for pattern, reason in BAD_ADVICE if pattern.search(text)]

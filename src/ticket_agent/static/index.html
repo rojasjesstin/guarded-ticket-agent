@@ -23,7 +23,7 @@
   ul { list-style: none; margin: .75rem 0 0; padding: 0; }
   aside li button { display: block; width: 100%; text-align: left; border: 0; border-left: 5px solid var(--line); border-radius: 0; padding: .625rem .75rem; margin-bottom: 2px; font: inherit; }
   aside li button[aria-current=true] { background: var(--paper); } aside li button.waiting { border-left-color: var(--lark); }
-  aside li button.held { border-left-color: var(--red); } aside li small { display: block; color: var(--soft); }
+  aside li button.follow-up { border-left-color: var(--lark); } aside li button.held { border-left-color: var(--red); } aside li small { display: block; color: var(--soft); }
   .muted { color: var(--soft); } .said { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
   .ticket { border-left: 5px solid var(--line); padding-left: 1rem; }
   .permit { border: 2px solid var(--lark); border-radius: 3px; padding: 0 1.25rem 1.25rem; margin-top: 1.5rem; }
@@ -49,9 +49,10 @@
   <main id="main" tabindex="-1"></main>
 </div>
 <script>
-  const WORDS = { new: "In line", working: "Agents are working", waiting: "Waiting for you", held: "Needs a person", approved: "Approved", rejected: "Rejected" };
+  const WORDS = { new: "In line", working: "Agents are working", waiting: "Waiting for you", held: "Needs a person", "follow-up": "Reply sent, still needs a person", approved: "Approved", rejected: "Rejected" };
   let state = { tickets: [], people: [], stopped: false }, open = null, drawn = "", listed = "";
   // Everything from a ticket or a model goes in as text, never as HTML.
+  const urgent = ticket => ticket.security && ["new", "working", "waiting", "held", "follow-up"].includes(ticket.status);
   const el = (tag, props = {}, ...kids) => { const node = Object.assign(document.createElement(tag), props); node.append(...kids); return node; };
   const api = async (path, body) => {
     const reply = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -61,11 +62,12 @@
   };
 
   function list() {
-    const now = JSON.stringify([open, state.stopped, state.tickets.map(ticket => [ticket.id, ticket.status])]);
+    const now = JSON.stringify([open, state.stopped, state.tickets.map(ticket => [ticket.id, ticket.status, ticket.security])]);
     if (now === listed) return;  // redrawing would take the keyboard focus away
     listed = now;
     document.getElementById("list").replaceChildren(...state.tickets.map(ticket => {
-      const button = el("button", { className: ticket.status, onclick: () => { open = ticket.id; draw(true); } }, ticket.subject, el("small", {}, `${WORDS[ticket.status]}, from ${ticket.sender}`));
+      const button = el("button", { className: ticket.status, onclick: () => { open = ticket.id; draw(true); } }, ticket.subject, el("small", {}, `${WORDS[ticket.status]}, from ${ticket.sender}`),
+        ...(urgent(ticket) ? [el("small", { className: "alarm" }, "Possible security problem")] : []));
       button.setAttribute("aria-current", ticket.id === open);
       return el("li", {}, button);
     }));
@@ -85,19 +87,20 @@
     const draft = ticket.draft, error = el("p", { className: "alarm" });
     error.setAttribute("role", "alert");
     main.replaceChildren(el("h2", {}, ticket.subject), el("p", { className: "muted" }, `${WORDS[ticket.status]}. ${ticket.note}`),
-      ...(ticket.security && ["waiting", "held"].includes(ticket.status) ? [el("p", { className: "alarm" }, "Possible security problem. Handle this one first.")] : []),
+      ...(urgent(ticket) ? [el("p", { className: "alarm" }, "Possible security problem. Handle this one first.")] : []),
       el("h3", {}, `${ticket.sender} wrote`), el("div", { className: "ticket" }, el("p", { className: "said" }, ticket.body)));
     if (draft && draft.blocked.length) main.append(el("div", { className: "removed" }, el("h3", {}, "Removed by the rules"), el("ul", {}, ...draft.blocked.map(text => el("li", {}, text)))));
     if (draft) {
       const waiting = ticket.status === "waiting" && !state.stopped, approve = el("button", { className: "go" }, "Approve"), ticks = [];
       const ready = () => approve.disabled = !waiting || ticks.some(tick => !tick.checked);
-      const permit = el("div", { className: "permit" }, el("h3", {}, ticket.status === "approved" ? "Reply that was sent" : "If you approve, this reply is sent"), el("p", { className: "said" }, draft.reply),
+      const permit = el("div", { className: "permit" }, el("h3", {}, ["approved", "follow-up"].includes(ticket.status) ? "Reply that was sent" : "If you approve, this reply is sent"), el("p", { className: "said" }, draft.reply),
         el("h3", {}, draft.actions.length ? "And these accounts change" : "No account changes"),
         ...draft.actions.map(change => { const tick = el("input", { type: "checkbox", onchange: ready, disabled: !waiting }); ticks.push(tick);
           return el("label", {}, tick, el("span", {}, change.words[0].toUpperCase() + change.words.slice(1) + ". ", el("strong", {}, change.call))); }));
       ready();
       if (ticket.status === "waiting") permit.append(el("div", { className: "row" }, approve, rejectButton(ticket, error)));
-      approve.onclick = () => act(`/api/tickets/${ticket.id}/approve`, { seal: ticket.seal }, error);
+      approve.onclick = () => act(`/api/tickets/${ticket.id}/approve`, { seal: ticket.seal, ticked: draft.actions.map(change => change.words).filter((_, index) => ticks[index].checked) }, error);
+      if (ticket.status === "follow-up") permit.append(el("div", { className: "row" }, el("button", { className: "go", onclick: () => act(`/api/tickets/${ticket.id}/finish`, {}, error) }, "I answered the rest")));
       main.append(permit);
       if (ticket.articles.length) main.append(el("h3", {}, "From our help articles"), ...ticket.articles.map(text => el("p", {}, text)));
     } else if (ticket.status === "held") main.append(el("div", { className: "row" }, rejectButton(ticket, error)));

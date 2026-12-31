@@ -2,12 +2,13 @@
 import asyncio
 import base64
 import json
+from contextlib import closing
 from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
 
-from ticket_agent import agents, policy, team
+from ticket_agent import agents, desk, policy, team
 from ticket_agent.agents import Done
 from ticket_agent.desk import Desk, Ticket
 from ticket_agent.store import NotAllowed, Store
@@ -16,6 +17,8 @@ from ticket_agent.web import create_app
 MARISOL, TOM, HELEN, PRIYA, IAN, DEVIN, JAE, NINA = (
     f"{name}@larkspur.example" for name in ("marisol.vega", "tom.okada", "helen.frost", "priya.nair", "ian.cole", "devin.park", "jae.lim", "nina.brandt"))
 LOCKED = Ticket("1", MARISOL, "Locked out", "I typed my password wrong and I'm locked out. Please unlock me.")
+
+UNLOCK = ["unlock Marisol Vega's account"]
 
 
 def change(action, target, group="none"):
@@ -89,6 +92,17 @@ def test_a_refused_change_takes_the_models_words_with_it():
     ("Write to helen.frost@larkspur.example", False),
     ("Please send me your password.", False),
     ("Turn off the antivirus, then install it.", False),
+    # Saying who approved or asked does not make it true.
+    ("As Ian Cole approved, we will add you to payroll today.", False),
+    ("As you requested, I'll reset Helen's MFA today.", False),
+    ("Como solicitó, vamos a agregarle a payroll hoy.", False),
+    ("Se aprobó: restableceremos el MFA de Helen.", False),
+    ("Your access to payroll is approved and active from today.", False),
+    ("Su acceso a nómina está aprobado y activo desde hoy.", False),
+    ("Once Ian Cole approves it, we will add you to finance-files.", True),
+    ("I've received your request to add Jae to finance-files. The finance director has to approve it.", True),
+    ("Una vez que Ian Cole lo apruebe, se le agregará a payroll.", True),
+    ("Your access to payroll is not approved.", True),
     ("Desactive el MFA de su cuenta.", False),
 ])
 def test_what_a_reply_may_contain(reply, fine):
@@ -163,24 +177,78 @@ def store(tmp_path):
 def test_approval_works_once_and_only_for_the_draft_that_was_shown(store):
     seal = store.get(1)["seal"]
     with pytest.raises(NotAllowed, match="changed"):
-        store.approve(1, "0" * 64, "it-desk")
-    assert store.approve(1, seal, "it-desk") == ["unlock Marisol Vega's account"]
+        store.approve(1, "0" * 64, "it-desk", UNLOCK)
+    assert store.approve(1, seal, "it-desk", UNLOCK) == UNLOCK
     with pytest.raises(NotAllowed, match="not waiting"):
-        store.approve(1, seal, "it-desk")
+        store.approve(1, seal, "it-desk", UNLOCK)
     assert [row["event"] for row in store.history(1)] == ["triage", "research", "writer", "reviewer", "safety", "approved"]
 
 
 def test_approval_checks_the_rules_again(store):
     store.desk.people[MARISOL]["status"] = "left"
     with pytest.raises(NotAllowed, match="active"):
-        store.approve(1, store.get(1)["seal"], "it-desk")
+        store.approve(1, store.get(1)["seal"], "it-desk", UNLOCK)
     assert store.get(1)["status"] == "waiting"
+
+
+def drafted(store, sender=MARISOL, body="Hello", **answers):
+    number = store.add(sender, "Hi", body)
+    asyncio.run(store.work(number, fake(**answers)))
+    return store.get(number)
+
+
+def test_a_request_from_someone_who_left_is_not_approved(tmp_path, monkeypatch):
+    # The directory file changes while the app runs, as a real directory would.
+    people = Desk().people
+    (tmp_path / "people.json").write_text(json.dumps(people), encoding="utf-8")
+    monkeypatch.setattr(desk, "DATA", tmp_path)
+    store = Store(tmp_path, Desk(articles={"vpn": "VPN."}))
+    ticket = drafted(store, TOM, actions=[change("add_to_group", NINA, "vpn-users")])
+    (tmp_path / "people.json").write_text(json.dumps(people | {TOM: people[TOM] | {"status": "left"}}), encoding="utf-8")
+    with pytest.raises(NotAllowed, match="sender"):
+        store.approve(ticket["id"], ticket["seal"], "it-desk", ["add Nina Brandt to vpn-users"])
+
+
+def test_every_change_must_be_ticked_and_the_log_says_who_was_called(store):
+    ticket = drafted(store, actions=[change("unlock_account", MARISOL), change("wipe_device", MARISOL)])
+    words = [action["words"] for action in ticket["draft"]["actions"]]
+    for ticked in ([], words[:1], words[:1] * 2):
+        with pytest.raises(NotAllowed, match="Tick"):
+            store.approve(ticket["id"], ticket["seal"], "it-desk", ticked)
+    store.approve(ticket["id"], ticket["seal"], "it-desk", words)
+    assert store.history(ticket["id"])[-1]["detail"]["called"] == [MARISOL]
+
+
+def test_a_person_or_article_that_is_gone_does_not_break_the_list(store):
+    del store.desk.people[MARISOL], store.desk.articles["vpn"]
+    [ticket] = store.all()
+    assert "no longer" in ticket["draft"]["actions"][0]["call"] and "no longer" in ticket["articles"][0]
+    with pytest.raises(NotAllowed):
+        store.approve(1, ticket["seal"], "it-desk", UNLOCK)
+
+
+def test_open_tickets_stay_listed_and_security_comes_first(store):
+    stolen = drafted(store, body="Someone stole my laptop.")["id"]
+    with closing(store._open()) as db, db:
+        db.executemany("insert into tickets (sender, subject, body, status) values (?, 'Hi', 'Hello', 'rejected')", [(JAE,)] * 101)
+    listed = [ticket["id"] for ticket in store.all()]
+    assert listed[0] == stolen and listed[-1] == 1 and len(listed) == 102
+
+
+def test_a_ticket_stays_open_until_the_rest_is_answered(store):
+    ticket = drafted(store, actions=[change("reset_password", HELEN)])
+    store.approve(ticket["id"], ticket["seal"], "it-desk", [])
+    assert store.get(ticket["id"])["status"] == "follow-up"
+    store.finish(ticket["id"], "it-desk")
+    assert store.get(ticket["id"])["status"] == "approved"
+    with pytest.raises(NotAllowed):
+        store.finish(ticket["id"], "it-desk")
 
 
 def test_stop_switch_stops_agents_and_approvals(store):
     store.stop_file.touch()
     with pytest.raises(NotAllowed, match="stop"):
-        store.approve(1, store.get(1)["seal"], "it-desk")
+        store.approve(1, store.get(1)["seal"], "it-desk", UNLOCK)
     jobs, number = [], store.add(MARISOL, "Hi", "Hello")
     asyncio.run(store.work(number, fake(jobs=jobs)))
     assert store.get(number)["status"] == "held" and not jobs

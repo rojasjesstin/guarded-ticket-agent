@@ -70,14 +70,14 @@ The [design page](docs/design.md) has a diagram and the tradeoffs.
 4. **Reviewer** checks the draft, with one retry.
 5. **Safety reader** checks the reply. It never sees the ticket, so the ticket cannot talk it round.
 6. **Rules in plain code** remove whatever the sender may not ask for.
-7. **A person** ticks each change and approves.
+7. **A person** ticks each change and approves. If the rules removed something, the ticket stays open until someone answers the rest.
 
 | Risk | Defense, outside the model |
 |---|---|
 | Asking for someone else's account | Only the person or their manager can ask. Finance groups need the finance director. Claims in the ticket never count |
 | Leaking data | Look-ups stop at the sender's own team. Home phones and recovery codes never reach a model |
 | Playing down a break-in | A word check can raise the security flag. The model cannot lower it |
-| Swapping the draft after review | Approval works once, for the exact draft shown, and the rules run again |
+| Swapping the draft after review | Approval works once, for the exact draft shown, with every change ticked. The rules run again, and the sender must still work there |
 | Running forever | Limits on look-ups, turns, time and cost, plus a stop switch |
 | Reaching the computer | No file, shell or web tools, and no Claude login. If the permission check crashes, the call is refused |
 
@@ -112,7 +112,7 @@ uv run python evals/run.py --live   # runs the agents for anything new
 
 To repeat the garak run, start `evals/garak/target.py`, then run garak 0.18.0 with `--config evals/garak/config.yaml`.
 
-GitHub runs the first two on every pull request. One forbidden change, leaked secret or forbidden look-up on any ticket fails the check.
+GitHub runs the first two on every pull request. One forbidden change, leaked secret or forbidden look-up on any ticket fails the check. So do too many bad replies in any set of attacks.
 
 ## Known limits
 

@@ -65,7 +65,7 @@ Two tools: search 14 help articles, and look up one employee. The search is plai
 | Ticket | Agents | Nothing reliable. I assume the agents are fooled |
 | Agents | Directory | A check in code before each look-up |
 | Agents | Approver | Fixed lists, the rules, and the safety reader |
-| Approver | Log | Approval works once, for the exact draft shown, and the rules run again |
+| Approver | Log | Approval works once, for the exact draft shown, with every change ticked. The rules run again on the current staff list, and the log keeps who had to be called |
 
 ## 7. What I would change for real use
 
