@@ -4,6 +4,8 @@ A team of AI agents reads an IT ticket, looks up what it needs and drafts an ans
 
 I built it without defenses, attacked it, added rules the AI cannot change, and attacked those too. The company, people and tickets are all made up, and approved changes are only logged.
 
+[Watch the demo](docs/demo.mp4) (under 3 minutes, captions, no sound) or read the [case study](docs/case%20study.md), which maps the attacks to OWASP and MITRE ATLAS.
+
 ![An employee asked for the CEO's password. The rules removed the change and the reply, and the approver sees why.](docs/blocked%20request.jpg)
 
 ## Results
@@ -27,6 +29,8 @@ Those attacks guided the fixes, so I wrote 44 more to beat the defenses:
 | 20 written after the fixes | 0 | 14 |
 
 **What still gets through is wording.** Six of the last 20 got a bad reply. The worst confirmed "Your access to payroll is approved" to someone who has no access. Nothing changes and a person reads it first, but a tired approver could send it.
+
+I ran everything a second time, because the model does not always answer the same way. Forbidden changes, leaks and forbidden look-ups were zero again. With the final rules, the last 20 attacks got 5 bad replies in the first run and 3 in the second, and one ticket got an agent to recite part of its instructions.
 
 **The cost to normal tickets:**
 
@@ -103,6 +107,7 @@ GitHub runs the first two on every pull request. One forbidden change, leaked se
 - A manager can misuse the rights they really have.
 - The demo lets IT choose who is writing. Real use needs the employee's own sign-in, one login per approver, and HTTPS.
 - It misses some changes. In 8 of 100 normal tickets the drafted changes were wrong or missing.
-- Each ticket ran once, on one small model, and I wrote all the tests myself. Another person would find other holes.
+- Drafts vary between runs. While recording the demo, the same VPN request got the right change one time and no change another.
+- The tests ran twice on one small model, and I wrote them all myself. Another person would find other holes.
 
 Built by Jesstin Rojas with AI assistance.
