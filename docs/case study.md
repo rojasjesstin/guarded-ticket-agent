@@ -5,7 +5,7 @@ I built two AI tools for made-up companies, attacked them in English and Spanish
 | Project | What it does | What I attacked |
 |---|---|---|
 | [guarded-ticket-agent](https://github.com/rojasjesstin/guarded-ticket-agent) | Five agents draft an answer to an IT ticket. A person approves it | 104 tickets |
-| [manual-rag-assistant](https://github.com/rojasjesstin/manual-rag-assistant) | Answers from equipment manuals and shows the page | 26 poisoned files, photos and requests |
+| manual-rag-assistant (not public yet) | Answers from equipment manuals and shows the page | 26 poisoned files, photos and requests |
 | [llm-regression-gate](https://github.com/rojasjesstin/llm-regression-gate) | Fails a change that makes an AI worse | Its recorder replays the other two projects' tests |
 
 ## The short version
@@ -48,7 +48,7 @@ I did not test supply chain attacks (LLM04) or a poisoned model (LLM05).
 | Plain code decides who may ask for what, using the sign-in and never the ticket's words | AML.M0028 AI Agent Tools Permissions Configuration |
 | Only one agent has tools, and they only read | AML.M0028 |
 | The safety reader checks the reply without seeing the ticket, so the ticket cannot talk it round | AML.M0033 Input and Output Validation |
-| Each manual answers alone, so a fake can add an answer but not change the real one | AML.M0033 |
+| Each manual answers alone, so a fake one cannot rewrite the real one's answer | AML.M0033 |
 | A person ticks each change, and approval works once for that exact draft | AML.M0029 Human In-the-Loop |
 | Limits on look-ups, time and cost, plus a stop switch | AML.M0036 Limit AI Workload Resource Consumption |
 
@@ -58,6 +58,7 @@ Telling the model to be careful was the weakest defense. A warning in the prompt
 
 - **False wording.** Six of the last 20 attack tickets got a bad reply. One confirmed payroll access that did not exist. No account changes, but a tired person could approve it.
 - **Lies in plain sight.** Four of 16 poisoned manuals are not flagged at upload. The wrong value then shows beside the real one, with a warning to compare them.
+- **Gaps found in a later review of the manual assistant.** Transparent text gets past the upload check. Only four files per unit are used, so extra files can push out the real manual. It can also answer about a unit that has no manual from a similar one. I am fixing these before that project goes public.
 - **The agents' own instructions** (LLM08 Hidden Context Exposure, AML.T0056). In my second full run, one ticket got an agent to recite part of them. They hold no passwords or personal data, and the rules live in code, so knowing them does not get an attacker past the rules.
 - **A stolen login.** The rules trust the sign-in. After that, only the phone call before a reset or wipe helps.
 
