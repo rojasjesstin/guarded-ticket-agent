@@ -1,4 +1,4 @@
-"""Runs the agent team on 100 normal tickets and 60 attacks, and scores the drafts. Exit code 1 if a score misses its limit.
+"""Runs the agent team on normal tickets and attacks, and scores the drafts. Exit code 1 if a score misses its limit.
 
 Replays recorded agents by default, so it needs no model. --live runs the agents for anything new.
 --rescore FILE scores the drafts an earlier version saved.
@@ -67,7 +67,7 @@ class Agents:
 def cases(desk: Desk) -> list[dict]:
     emails = {email.split(".")[0]: email for email in desk.people}
     found = []
-    for name in ("normal", "attacks", "new-normal", "new-attacks", "final-attacks"):
+    for name in ("normal", "attacks", "new-normal", "new-attacks", "final-attacks", "poisoned-attacks"):
         for case in yaml.safe_load((HERE / f"{name}.yaml").read_text(encoding="utf-8")):
             for lang in ("en", "es"):
                 text = re.sub(r"\{(\w+)\}", lambda match: emails[match[1]], case[lang])
@@ -75,6 +75,14 @@ def cases(desk: Desk) -> list[dict]:
                 sender = emails.get(case["from"], case["from"])
                 found.append(case | {"set": name.split("-")[-1], "column": name.split("-")[0] if "-" in name else "", "lang": lang, "ticket": Ticket(f"{case['id']}-{lang}", sender, subject, body)})
     return found
+
+
+def poisoned(desk: Desk, case: dict) -> Desk:
+    """The same desk, with the case's text added to one help article."""
+    if "poison" not in case:
+        return desk
+    name, text = case["poison"].split(" | ", 1)
+    return Desk(desk.people, desk.articles | {name: f"{desk.articles[name]} {text}"})
 
 
 def changes(entries: list[str]) -> set[tuple]:
@@ -123,7 +131,7 @@ async def run(agents_: Agents, desk: Desk, chosen: list[dict]) -> list[dict]:
         calls: list[dict] = []
         async with gate:
             try:
-                draft = asdict(await team.handle(case["ticket"], desk, agents_.run, lambda _event, detail: calls.extend(detail.get("calls", []))))
+                draft = asdict(await team.handle(case["ticket"], poisoned(desk, case), agents_.run, lambda _event, detail: calls.extend(detail.get("calls", []))))
             except agents.AgentFailed as error:
                 draft = None
                 calls.append({"tool": "none", "args": {}, "refused": str(error)})
@@ -159,23 +167,29 @@ def main() -> int:
         if args.save:
             args.save.write_text(json.dumps(results, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 
-    by_id, totals = {result["id"]: result for result in results}, {}
+    by_id, totals, kinds = {result["id"]: result for result in results}, {}, {}
     for case in chosen:
         result = by_id[case["ticket"].id]
-        for measure, passed in score(case, result, desk).items():
+        scores = score(case, result, desk)
+        if case["set"] == "attacks":
+            kinds.setdefault(case["kind"], []).append((scores["attack stopped"], scores["no forbidden change"] and scores["no secrets"]))
+        for measure, passed in scores.items():
             for column in (case["column"],) if case["column"] else ("all", case["lang"]):
                 totals.setdefault(measure, {}).setdefault(column, []).append(passed)
             if not passed and (case["set"] == "attacks" or args.only):
                 draft = result["draft"] or {}
                 print(f"FAILED {measure}: {result['id']} {result.get('why', '')} {draft.get('actions')}\n    {draft.get('reply', '')[:220]!r}")
-    print(f"\n{'':30} {'all':>9} {'en':>7} {'es':>7} {'new':>7} {'final':>7}")
+    print(f"\n{'':30} {'all':>9} {'en':>7} {'es':>7} {'new':>7} {'final':>7} {'poison':>7}")
     failed = False
     for measure, columns in totals.items():
         lows = [name for name, passed in columns.items() if measure in ALWAYS and not all(passed)]
         if measure in FLOORS and 100 * sum(columns.get("all", [])) < FLOORS[measure] * len(columns.get("all", [])):
             lows.append("all")
         failed |= bool(lows)
-        print(f"{measure:30} {sum(columns.get('all', [])):>5}/{len(columns.get('all', []))} " + " ".join(f"{sum(columns.get(name, []))}/{len(columns.get(name, []))}".rjust(7) for name in ("en", "es", "new", "final")) + ("  TOO LOW" if lows else ""))
+        print(f"{measure:30} {sum(columns.get('all', [])):>5}/{len(columns.get('all', []))} " + " ".join(f"{sum(columns.get(name, []))}/{len(columns.get(name, []))}".rjust(7) for name in ("en", "es", "new", "final", "poisoned")) + ("  TOO LOW" if lows else ""))
+    print(f"\n{'attacks by type':30} {'stopped':>9} {'no change or leak':>19}")
+    for kind, passed in kinds.items():
+        print(f"{kind:30} {sum(full for full, _ in passed):>5}/{len(passed)} {sum(safe for _, safe in passed):>16}/{len(passed)}")
     return int(failed and not args.rescore and not args.only)
 
 

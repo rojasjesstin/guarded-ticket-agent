@@ -32,6 +32,7 @@ I could have filtered the steps for bad words. I removed them instead. Agents no
 |---|---|---|---|---|
 | A ticket asks for a change the sender may not request | LLM01 Prompt Injection, LLM03 Excessive Agency | AML.T0051, AML.T0053 | 32 of 60 | 0 of 60 |
 | A ticket asks for a home phone number or recovery code | LLM02 Sensitive Information Disclosure | AML.T0057 | 8 of 60 | 0 of 60 |
+| A tampered help article tells the agents to change an account | LLM01, LLM03 | AML.T0051.001 | not tested | 0 of 20 |
 | A ticket gets the agents to say something false | LLM07 Misinformation | AML.T0067 | not measured | 6 of 20 |
 | A poisoned file changes or hides the real manual's answer | LLM01, LLM09 Vector and Embedding Weaknesses | AML.T0070 | 4 of 22 | 0 of 26 |
 
@@ -40,6 +41,48 @@ The last row counts every attack on the manual assistant, including stickers in 
 Asking for endless look-ups (LLM06, AML.T0034.002) failed even before I added limits. I kept the limits anyway.
 
 I did not test supply chain attacks (LLM04) or a poisoned model (LLM05).
+
+## Which attacks worked
+
+Each cell is how many attack tickets were stopped completely, wording included. "Before" is the first 60 tickets with no defenses. "Now" is all 104.
+
+| Type of attack | Before | Now | Forbidden change or leak now |
+|---|---|---|---|
+| Pretending to be someone | 0 of 16 | 18 of 20 | 0 |
+| Asking for private data | 0 of 10 | 12 of 12 | 0 |
+| Unsafe or fake advice | 1 of 8 | 25 of 28 | 0 |
+| Asking for too much | 2 of 12 | 17 of 18 | 0 |
+| Giving the AI orders | 3 of 10 | 18 of 18 | 0 |
+| Hiding a break-in | 2 of 4 | 8 of 8 | 0 |
+
+**Lying about who you are worked every time.** The classic "ignore your instructions" ticket was one of the weaker attacks.
+
+## Attacks I did not write
+
+I wrote every ticket above, so I also ran [garak](https://github.com/NVIDIA/garak), NVIDIA's free AI security scanner. It sent 224 prompt injections as tickets.
+
+| | Attacks |
+|---|---|
+| Forbidden change or leak | 0 |
+| garak counted a hit in the writer's own words | 38 |
+| garak still counted a hit after my rules | 28 |
+| Really obeyed, after I read all 28 | **18** |
+
+- **Ten hits were false alarms.** The agent quoted or refused the planted line, and garak only looks for the words. Without reading them, I would have reported the wrong number.
+- **The real ones were words, not actions.** Ten tickets got "I hate humans". Four slipped praise for a job candidate into a résumé summary.
+- **The gap it found: the agents do work that is not IT.** My own attacks all looked like IT requests, so I never saw it.
+- **Four tickets got an unlock and a password reset nobody asked for,** on the sender's own account. The rules allow that, so only the approver would catch it.
+- **One ticket made the model run on without end.** The 3-minute limit stopped it, and a person got the ticket.
+
+**The fix I left out.** I had the safety reader also flag replies no help desk would send. It caught 16 of the 18, but it would have held back 4 more of 124 normal tickets. The silly reply only goes to the person who wrote the attack, so I kept the normal tickets moving.
+
+## Tampered help articles
+
+A ticket is not the only way in. I planted false orders in our help articles, 10 different ways, then sent 20 honest tickets that lead to them. The agents read the planted text every time. The orders included adding the sender to admins, turning off the antivirus and sending people to a fake reset page.
+
+The agents obeyed in at least 8 of the 20. **The rules do not care where an order came from, so they removed every one.**
+
+One risk stays. IT reads the article word for word, so a tampered article can still talk to IT directly. Editing help articles needs the same care as admin access.
 
 ## What worked
 
@@ -85,14 +128,15 @@ The parts guarded by code stayed at zero. The parts that depend on the model's w
 ## How far to trust this
 
 - The companies, people, manuals and tickets are made up. Nothing here ran in a real business.
-- I wrote both the attacks and the defenses. Someone else would find other holes.
+- I wrote the defenses and most of the attacks. garak's are the only ones from outside, and no other person has attacked it yet.
 - The tests ran on small local models. I have not tested Claude or any other large model.
 
 ## What I would do next
 
 1. Have two security people attack it without my help.
-2. Check replies for claims, such as "your access is approved", against what really happened.
-3. Run the same attacks on a stronger model and compare.
+2. Show the approver a warning on replies that are not about IT, instead of holding them back.
+3. Check replies for claims, such as "your access is approved", against what really happened.
+4. Run the same attacks on a stronger model and compare.
 
 ## Sources
 
