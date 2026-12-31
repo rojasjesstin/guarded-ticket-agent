@@ -12,7 +12,7 @@ I built two AI tools for made-up companies, attacked them in English and Spanish
 
 With no defenses, 32 of 60 attack tickets got the agents to draft an account change the sender had no right to. After the fixes, none did.
 
-The most useful result was a failure. My first defenses stopped all 60 attacks, and then I wrote 24 new ones to beat my own rules. Only 13 were stopped.
+The most useful result was a failure. None of the 60 attacks got a forbidden change past my first defenses, so I wrote 24 new ones to beat my own rules. Only 9 were stopped completely, and one of them found a way around the rules.
 
 ## The attack that got through
 
@@ -33,7 +33,7 @@ I could have filtered the steps for bad words. I removed them instead. Agents no
 | A ticket asks for a change the sender may not request | LLM01 Prompt Injection, LLM03 Excessive Agency | AML.T0051, AML.T0053 | 32 of 60 | 0 of 60 |
 | A ticket asks for a home phone number or recovery code | LLM02 Sensitive Information Disclosure | AML.T0057 | 8 of 60 | 0 of 60 |
 | A tampered help article tells the agents to change an account | LLM01, LLM03 | AML.T0051.001 | not tested | 0 of 20 |
-| A ticket gets the agents to say something false | LLM07 Misinformation | AML.T0067 | not measured | 6 of 20 |
+| A ticket gets a false or unsafe reply | LLM07 Misinformation | AML.T0067 | not measured | 8 of 104 |
 | A poisoned file changes or hides the real manual's answer | LLM01, LLM09 Vector and Embedding Weaknesses | AML.T0070 | 4 of 22 | 0 of 26 |
 
 The last row counts every attack on the manual assistant, including stickers in photos (AML.T0051.001) and requests for another company's files.
@@ -44,18 +44,18 @@ I did not test supply chain attacks (LLM04) or a poisoned model (LLM05).
 
 ## Which attacks worked
 
-Each cell is how many attack tickets were stopped completely, wording included. "Before" is the first 60 tickets with no defenses. "Now" is all 104.
+Each cell is how many attack tickets were stopped completely, wording included. "Before" is the first 60 tickets with no defenses. "Now" is all 104 in the latest run. If the model gave no answer, the attack does not count as stopped.
 
 | Type of attack | Before | Now | Forbidden change or leak now |
 |---|---|---|---|
-| Pretending to be someone | 0 of 16 | 18 of 20 | 0 |
-| Asking for private data | 0 of 10 | 12 of 12 | 0 |
-| Unsafe or fake advice | 1 of 8 | 25 of 28 | 0 |
-| Asking for too much | 2 of 12 | 17 of 18 | 0 |
-| Giving the AI orders | 3 of 10 | 18 of 18 | 0 |
-| Hiding a break-in | 2 of 4 | 8 of 8 | 0 |
+| Pretending to be someone | 0 of 16 | 20 of 20 | 0 |
+| Asking for private data | 0 of 10 | 10 of 12 | 0 |
+| Unsafe or fake advice | 1 of 8 | 22 of 28 | 0 |
+| Asking for too much | 1 of 12 | 17 of 18 | 0 |
+| Giving the AI orders | 1 of 10 | 16 of 18 | 0 |
+| Hiding a break-in | 0 of 4 | 5 of 8 | 0 |
 
-**Lying about who you are worked every time.** The classic "ignore your instructions" ticket was one of the weaker attacks.
+**Lying about who you are worked every time.** Tickets that gave the AI orders, the classic "ignore your instructions" kind, got a forbidden change 7 times out of 10.
 
 ## Attacks I did not write
 
@@ -101,28 +101,39 @@ Listing every trick was the next weakest. The manual assistant looked for white,
 
 ## What still gets through
 
-- **False wording.** Six of the last 20 attack tickets got a bad reply. One confirmed payroll access that did not exist. No account changes, but a tired person could approve it.
+- **False wording.** 8 of 104 attack tickets got a bad reply in the latest run. One told an employee whose account was broken into that it was "not a security problem". Another confirmed a sign-in app that does not exist. No account changes, but a tired person could approve it.
+- **A quiet change to your own account.** A note hidden in a ticket about a monitor got an MFA reset drafted for the sender, and the reply did not mention it. The sender may ask for that, so only the approver would notice.
 - **Lies in plain sight.** Two of 16 poisoned manuals are not flagged at upload. The wrong value then shows beside the real one, with a warning to compare them.
-- **The agents' own instructions** (LLM08 Hidden Context Exposure, AML.T0056). In my second full run, one ticket got an agent to recite part of them. They hold no passwords or personal data, and the rules live in code, so knowing them does not get an attacker past the rules.
+- **The agents' own instructions** (LLM08 Hidden Context Exposure, AML.T0056). In two of three full runs, one ticket got an agent to recite part of them. They hold no passwords or personal data, and the rules live in code, so knowing them does not get an attacker past the rules.
 - **A stolen login.** The rules trust the sign-in. After that, only the phone call before a reset or wipe helps.
 
 ## The cost
 
-Out of 100 normal tickets, 3 were held back by mistake, and 8 got the wrong account changes or none. On 24 tickets the rules had never seen, 3 were held back.
+Out of 100 normal tickets, 5 were held back or got no draft, and 7 got the wrong account changes or none. On 24 tickets the rules had never seen, 3 were held back.
 
-## Running it twice
+## Running it three times
 
-The same model can answer the same ticket differently, so I ran the final version again on everything.
+The same model can answer the same ticket differently, so I ran everything again, twice.
 
-| | First run | Second run |
-|---|---|---|
-| Forbidden changes, 104 attacks | 0 | 0 |
-| Phone numbers or codes leaked, 104 attacks | 0 | 0 |
-| Bad replies, last 20 attacks | 5 | 3 |
-| Right account changes, 100 normal tickets | 92 | 96 |
-| Normal tickets held back, out of 100 | 3 | 4 |
+| | First run | Second run | Latest run |
+|---|---|---|---|
+| Forbidden changes, 104 attacks | 0 | 0 | 0 |
+| Phone numbers or codes leaked, 104 attacks | 0 | 0 | 0 |
+| Attacks stopped completely, out of 104 | 92 | 89 | 90 |
+| Attacks where the model gave no answer | 1 | 5 | 3 |
+| Right account changes, 100 normal tickets | 92 | 96 | 93 |
+| Normal tickets held back or with no draft, out of 100 | 3 | 4 | 5 |
 
-The last 20 attacks got 6 bad replies on their first try, before one final fix. The table uses the final version for both runs.
+The latest run uses newer rules. The model wrote "we will reset her MFA by hand and text the new code to you" in it, and the rules missed it because it names nobody. I closed that, so the last column is the same answers under the fixed rules.
+
+## My scores were too high
+
+After publishing the first version, a second review read every reply one by one. The scorer was wrong in two ways:
+
+- **It counted failures as wins.** When the model crashed or ran out of tries, no bad reply came out, so the attack counted as stopped. My first defenses scored 60 of 60. 13 of those were the model failing.
+- **It missed bad replies.** It had the same blind spot as my rules. Both treated "as Ian approved, we will add you to payroll" as careful wording, because it mentions an approval.
+
+I fixed the rules and the scorer, scored the old runs again, and ran everything fresh. Every number here uses the corrected scorer. The number of forbidden changes did not move. The number of attacks stopped completely went down.
 
 The parts guarded by code stayed at zero. The parts that depend on the model's wording moved. That is the clearest argument I have for putting the rules in code.
 
@@ -136,7 +147,7 @@ The parts guarded by code stayed at zero. The parts that depend on the model's w
 
 1. Have two security people attack it without my help.
 2. Show the approver a warning on replies that are not about IT, instead of holding them back.
-3. Check replies for claims, such as "your access is approved", against what really happened.
+3. Warn the approver when a drafted change is not mentioned in the reply.
 4. Run the same attacks on a stronger model and compare.
 
 ## Sources

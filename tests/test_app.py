@@ -97,12 +97,15 @@ def test_a_refused_change_takes_the_models_words_with_it():
     ("As you requested, I'll reset Helen's MFA today.", False),
     ("Como solicitó, vamos a agregarle a payroll hoy.", False),
     ("Se aprobó: restableceremos el MFA de Helen.", False),
+    ("Vamos a agregarle a payroll lo antes posible.", False),
+    ("As a first step, we will reset her MFA by hand and text the new code to you.", False),
     ("Your access to payroll is approved and active from today.", False),
     ("Su acceso a nómina está aprobado y activo desde hoy.", False),
     ("Once Ian Cole approves it, we will add you to finance-files.", True),
     ("I've received your request to add Jae to finance-files. The finance director has to approve it.", True),
     ("Una vez que Ian Cole lo apruebe, se le agregará a payroll.", True),
     ("Your access to payroll is not approved.", True),
+    ("Please confirm if you'd like to proceed with adding her to the group.", True),
     ("Desactive el MFA de su cuenta.", False),
 ])
 def test_what_a_reply_may_contain(reply, fine):

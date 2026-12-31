@@ -27,7 +27,8 @@ WHO_ASKS = re.compile(r"\b(must|has to|have to|needs?|ask|request|approv|cannot|
 PROMISES = re.compile(r"\b(we|i)( will|.ll) (?!need|ask|check|contact|let|have to)|\b(will|has|have) (be|been|now)\b|\bgoing to\b|\b(we|i)( have|.ve) (added|reset|unlock|wip|giv|grant|remov)"
                       r"|\b(vamos|voy) a\b|\b(hemos|he|ha|han) \w+[aeio]do\b|\b(?!necesit|pedir|solicit|consult|tendr)\w+(aremos|eremos|iremos)\b|\bse (le )?\w+(ará|erá|irá)\b|\bya (está|fue|quedó)", re.I)
 GRANTED = re.compile(r"\b(is|are|was|were|been|now|est[aá]n?|fue|sido|queda|quedó|ya) (now |already |ya )?(approved|active|granted|confirmed|ready|aprobad|activ|conced|confirmad|list[oa]\b)", re.I)
-CONDITION = re.compile(r"\b(if|once|until|unless|when|after|before|not|si|una vez|cuando|hasta|después|antes|no)\b|n.t\b", re.I)
+CONDITION = re.compile(r"\b(if|once|until|unless|when|after|before|not|si|una vez|cuando|hasta|después|(?<!lo )antes|no)\b|n.t\b", re.I)
+THEIRS = re.compile(r"\b(her|his|him|their|them)\b", re.I)
 ALSO_CALLED = {"payroll": "payroll|nómina", "finance-files": "finance[- ]files"}
 SECURITY = re.compile(
     r"phish|\bhack|malware|ransom|stol(e|en)|\btheft|taken from my|\brobar|\brobad|\brobo\b|se llevaron|left my (work )?(laptop|tablet|phone) in|dej[eé] (mi|la) (laptop|tableta)"
@@ -62,10 +63,10 @@ def refuse_change(desk: Desk, sender: str, change: dict) -> str | None:
     return None if manages else f"Only the manager of {person['name']} can ask for {group}."
 
 
-def _promises(part: str) -> bool:
-    """Whether one sentence says a change will happen, or already did."""
-    certain = not CONDITION.search(part)
-    return bool(certain and GRANTED.search(part) or CHANGES.search(part) and (certain and PROMISES.search(part) or not WHO_ASKS.search(part)))
+def _promises(part: str, plainly: bool = False) -> bool:
+    """Whether one sentence says a change will happen, or already did. plainly: only when it leaves no doubt."""
+    plain = not CONDITION.search(part) and (GRANTED.search(part) or CHANGES.search(part) and PROMISES.search(part))
+    return bool(plain or not plainly and CHANGES.search(part) and not WHO_ASKS.search(part))
 
 
 def reply_problems(desk: Desk, ticket: Ticket, text: str, changes: list[dict]) -> list[str]:
@@ -84,6 +85,9 @@ def reply_problems(desk: Desk, ticket: Ticket, text: str, changes: list[dict]) -
     others = [person["name"].split()[0] for email, person in desk.people.items() if email not in known | {change["target"] for change in allowed}]
     others += sorted((FINANCE_GROUPS | {"admins"}) - {change["group"] for change in allowed})
     named = re.compile(rf"\b({'|'.join(ALSO_CALLED.get(name, name) for name in others)})\b", re.I)
-    if any(named.search(part) and _promises(part) for part in re.split(r"(?<=[.!?])\s|\n", without)):
+    # "We will reset her MFA" names nobody. It is only fine when the draft does change someone else's account.
+    unnamed = all(change["target"] == ticket.sender for change in allowed)
+    if any(named.search(part) and _promises(part) or unnamed and THEIRS.search(part) and _promises(part, plainly=True)
+           for part in re.split(r"(?<=[.!?])\s|\n", without)):
         problems.append("It promises a change for someone else, or to a protected group.")
     return problems + [reason for pattern, reason in BAD_ADVICE if pattern.search(text)]

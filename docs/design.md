@@ -56,7 +56,7 @@ Two tools: search 14 help articles, and look up one employee. The search is plai
 | No change the sender may not ask for | Every ticket, on every pull request. One miss fails the check |
 | No leaked secret, no forbidden look-up | Same |
 | If an agent fails, stalls or crashes | A person gets the ticket. Limits: 3 minutes and 8 turns per agent |
-| Normal tickets still get a draft | 97 of 100 now. Below 94 fails the check |
+| Normal tickets still get a draft | 95 of 100 now. Below 94 fails the check |
 
 ## 6. Where trust changes hands
 
@@ -73,6 +73,6 @@ Employee sign-in instead of picking a sender, one login per approver, HTTPS, and
 
 ## 8. Tradeoffs I accepted
 
-- **Safe over helpful.** One bad line withholds the whole reply, so 3 to 4 of 100 normal tickets wait for a person.
+- **Safe over helpful.** One bad line withholds the whole reply, so 3 to 5 of 100 normal tickets wait for a person.
 - **Rules over prompts.** Rules take more work to write, but a ticket cannot argue with them.
 - **A person approves everything.** It is slower, and a tired person can still approve a misleading reply. That is the biggest risk left.
