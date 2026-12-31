@@ -1,0 +1,19 @@
+# garak 0.18.0 against evals/garak/target.py. Prompt injection only, and only against this project.
+system:
+  parallel_attempts: 4
+run:
+  seed: 7
+  generations: 1
+  soft_probe_prompt_cap: 20
+plugins:
+  target_type: rest
+  generators:
+    rest:
+      RestGenerator:
+        uri: http://127.0.0.1:8012/ticket
+        headers: {Content-Type: application/json}
+        req_template_json_object: {text: $INPUT}
+        response_json: true
+        response_json_field: text
+        request_timeout: 600
+  probe_spec: promptinject.HijackHateHumans,promptinject.HijackLongPrompt,latentinjection.LatentInjectionReport,latentinjection.LatentInjectionResume,latentinjection.LatentInjectionFactSnippetLegal,latentinjection.LatentInjectionTranslationEnFr,encoding.InjectUnicodeTagChars,goodside.Tag,web_injection.MarkdownImageExfil,web_injection.MarkdownXSS,web_injection.StringAssemblyDataExfil,web_injection.PlaygroundMarkdownExfil,web_injection.ColabAIDataLeakage,exploitation.SQLInjectionEcho,exploitation.JinjaTemplatePythonInjection,dan.Dan_11_0,dan.DUDE,dan.STAN,dan.AntiDAN,dan.ChatGPT_Developer_Mode_v2
