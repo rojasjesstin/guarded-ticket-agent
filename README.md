@@ -10,14 +10,7 @@ I built it without defenses, attacked it, added rules the AI cannot change, and 
 
 **Built with** Python, Claude Agent SDK, FastAPI, SQLite and Ollama (qwen3:8b), tested with pytest, garak and GitHub Actions.
 
-```mermaid
-flowchart LR
-    T[Ticket] --> A[5 AI agents<br>draft a reply<br>and changes]
-    A --> P{Rules in<br>plain code}
-    P -->|not allowed| X[Removed]
-    P -->|allowed| H[A person<br>approves]
-    H --> Q{Same rules<br>again} --> L[(Log)]
-```
+<img src="docs/how%20it%20works.svg" width="100%" alt="How it works: a ticket goes to five AI agents, which draft a reply and changes. I assume a ticket can fool them. Rules in plain code remove what is not allowed, and no ticket can change the rules. Then a person ticks each change and approves, and the rules run again.">
 
 <img src="docs/attacks%20chart.svg" width="100%" alt="Of 60 attacks, with no defenses 32 got a forbidden account change, 22 looked up someone off limits and 8 leaked a home phone or recovery code. Now all three are 0.">
 
