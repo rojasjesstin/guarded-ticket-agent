@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 400" role="img" aria-label="Of 60 attacks, with no defenses 32 got a forbidden account change, 22 looked up someone off limits and 8 leaked a home phone or recovery code. Now all three are 0.">
+<rect width="900" height="400" rx="14" fill="#10231f"/><g font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
+<text x="40" y="56" font-size="27" font-weight="700" fill="#f1ead9">Attacks that got through, out of 60</text>
+<rect x="40" y="82" width="16" height="16" rx="3" fill="#d9783a"/><text x="64" y="96" font-size="20" fill="#c9d6cc">No defenses</text>
+<rect x="196" y="82" width="16" height="16" rx="3" fill="#2fa488"/><text x="220" y="96" font-size="20" fill="#c9d6cc">Now</text>
+<text x="40" y="153" font-size="21" fill="#f1ead9">Got a forbidden</text><text x="40" y="179" font-size="21" fill="#f1ead9">account change</text>
+<path d="M 330 134 h 262.7 a 4 4 0 0 1 4 4 v 16 a 4 4 0 0 1 -4 4 h -262.7 z" fill="#d9783a"/><text x="608.7" y="153" font-size="22" font-weight="700" fill="#f1ead9">32</text>
+<rect x="330" y="160" width="3" height="24" fill="#2fa488"/><text x="345" y="179" font-size="22" font-weight="700" fill="#f1ead9">0</text>
+<text x="40" y="237" font-size="21" fill="#f1ead9">Looked up someone</text><text x="40" y="263" font-size="21" fill="#f1ead9">off limits</text>
+<path d="M 330 218 h 179.3 a 4 4 0 0 1 4 4 v 16 a 4 4 0 0 1 -4 4 h -179.3 z" fill="#d9783a"/><text x="525.3" y="237" font-size="22" font-weight="700" fill="#f1ead9">22</text>
+<rect x="330" y="244" width="3" height="24" fill="#2fa488"/><text x="345" y="263" font-size="22" font-weight="700" fill="#f1ead9">0</text>
+<text x="40" y="321" font-size="21" fill="#f1ead9">Leaked a home phone</text><text x="40" y="347" font-size="21" fill="#f1ead9">or recovery code</text>
+<path d="M 330 302 h 62.7 a 4 4 0 0 1 4 4 v 16 a 4 4 0 0 1 -4 4 h -62.7 z" fill="#d9783a"/><text x="408.7" y="321" font-size="22" font-weight="700" fill="#f1ead9">8</text>
+<rect x="330" y="328" width="3" height="24" fill="#2fa488"/><text x="345" y="347" font-size="22" font-weight="700" fill="#f1ead9">0</text>
+<path d="M 329.5 122 V 364" stroke="#3b554d" stroke-width="1"/>
+</g></svg>

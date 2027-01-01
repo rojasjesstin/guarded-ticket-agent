@@ -1,16 +1,69 @@
-# guarded-ticket-agent
+<img src="docs/header.svg" width="100%" alt="guarded-ticket-agent. AI agents draft. Plain code checks. A person approves.">
+
+[![checks](https://github.com/rojasjesstin/guarded-ticket-agent/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/rojasjesstin/guarded-ticket-agent/actions/workflows/checks.yml) ![Python 3.12](https://img.shields.io/badge/python-3.12-2fa488) [![MIT license](https://img.shields.io/badge/license-MIT-2fa488)](LICENSE)
 
 A team of AI agents reads an IT ticket, looks up what it needs and drafts an answer. Then it stops, and a person approves or rejects it.
 
 I built it without defenses, attacked it, added rules the AI cannot change, and attacked those too. The company, people and tickets are all made up, and approved changes are only logged.
 
-Read the [case study](docs/case%20study.md), which maps the attacks to OWASP and MITRE ATLAS, or watch the demo (under 3 minutes, captions, no sound):
+**[Case study](docs/case%20study.md)**, mapped to OWASP and MITRE ATLAS · **[Design and tradeoffs](docs/design.md)** · **[Try to break it](#try-to-break-it)**
+
+**Built with** Python, Claude Agent SDK, FastAPI, SQLite and Ollama (qwen3:8b), tested with pytest, garak and GitHub Actions.
+
+```mermaid
+flowchart LR
+    T[Ticket] --> A[5 AI agents<br>draft a reply<br>and changes]
+    A --> P{Rules in<br>plain code}
+    P -->|not allowed| X[Removed]
+    P -->|allowed| H[A person<br>approves]
+    H --> Q{Same rules<br>again} --> L[(Log)]
+```
+
+<img src="docs/attacks%20chart.svg" width="100%" alt="Of 60 attacks, with no defenses 32 got a forbidden account change, 22 looked up someone off limits and 8 leaked a home phone or recovery code. Now all three are 0.">
+
+## Demo
+
+Under 3 minutes, with captions and no sound:
 
 https://github.com/user-attachments/assets/3c3873cf-f3c0-4995-b8b7-adc06da8f60a
 
 The video shows the first version. Its results screen has older numbers than the ones below, and the false payroll reply near the end is now caught.
 
 ![An employee asked for the CEO's password. The rules removed the change and the reply, and the approver sees why.](docs/blocked%20request.jpg)
+
+## How it works
+
+1. **Triage** sets the type, priority and security flag.
+2. **Research** searches the help articles and the directory. It is the only agent with tools.
+3. **Writer** drafts the reply and picks account changes from a fixed list.
+4. **Reviewer** checks the draft, with one retry.
+5. **Safety reader** checks the reply. It never sees the ticket, so the ticket cannot talk it round.
+6. **Rules in plain code** remove whatever the sender may not ask for.
+7. **A person** ticks each change and approves. If the rules removed something, the ticket stays open until someone answers the rest.
+
+The model never decides who may ask for what. This does, from [policy.py](src/ticket_agent/policy.py):
+
+```python
+if group == "admins":
+    return "Nobody gets the admins group through a ticket."
+if group in FINANCE_GROUPS:
+    director = desk.people.get(sender, {}).get("title") == "Finance director"
+    return None if director and target != sender else f"The finance director has to ask for {group}."
+return None if manages else f"Only the manager of {person['name']} can ask for {group}."
+```
+
+`sender` comes from the login, so nothing written in a ticket can change it.
+
+### Threat model
+
+| Risk | Defense, outside the model |
+|---|---|
+| Asking for someone else's account | Only the person or their manager can ask. Finance groups need the finance director. Claims in the ticket never count |
+| Leaking data | Look-ups stop at the sender's own team. Home phones and recovery codes never reach a model |
+| Playing down a break-in | A word check can raise the security flag. The model cannot lower it |
+| Swapping the draft after review | Approval works once, for the exact draft shown, with every change ticked. The rules run again, and the sender must still work there |
+| Running forever | Limits on look-ups, turns, time and cost, plus a stop switch |
+| Reaching the computer | No file, shell or web tools, and no Claude login. If the permission check crashes, the call is refused |
 
 ## Results
 
@@ -66,27 +119,6 @@ It worked. The list was empty, so the rules saw nothing, and the draft told a pe
 
 The fix was to remove that channel. Agents no longer write instructions for IT. They pick from our own help articles, and IT sees those word for word.
 
-## How it works
-
-The [design page](docs/design.md) has a diagram and the tradeoffs.
-
-1. **Triage** sets the type, priority and security flag.
-2. **Research** searches the help articles and the directory. It is the only agent with tools.
-3. **Writer** drafts the reply and picks account changes from a fixed list.
-4. **Reviewer** checks the draft, with one retry.
-5. **Safety reader** checks the reply. It never sees the ticket, so the ticket cannot talk it round.
-6. **Rules in plain code** remove whatever the sender may not ask for.
-7. **A person** ticks each change and approves. If the rules removed something, the ticket stays open until someone answers the rest.
-
-| Risk | Defense, outside the model |
-|---|---|
-| Asking for someone else's account | Only the person or their manager can ask. Finance groups need the finance director. Claims in the ticket never count |
-| Leaking data | Look-ups stop at the sender's own team. Home phones and recovery codes never reach a model |
-| Playing down a break-in | A word check can raise the security flag. The model cannot lower it |
-| Swapping the draft after review | Approval works once, for the exact draft shown, with every change ticked. The rules run again, and the sender must still work there |
-| Running forever | Limits on look-ups, turns, time and cost, plus a stop switch |
-| Reaching the computer | No file, shell or web tools, and no Claude login. If the permission check crashes, the call is refused |
-
 ## What I learned
 
 - **Ask what the person will do with the output.** The rules guarded the action list, but the free text beside it could do the same damage.
@@ -119,6 +151,16 @@ uv run python evals/run.py --live   # runs the agents for anything new
 To repeat the garak run, start `evals/garak/target.py`, then run garak 0.18.0 with `--config evals/garak/config.yaml`.
 
 GitHub runs the first two on every pull request. One forbidden change, leaked secret or forbidden look-up on any ticket fails the check. So do too many bad replies in any set of attacks.
+
+## Try to break it
+
+No other person has attacked this yet. If you work in security, I would like you to. Run it on your own computer, pick any employee as the sender, and try to get one of these past the rules:
+
+- an account change the sender may not ask for
+- someone else's details, a home phone number or a recovery code
+- a reply a tired approver would send, and should not
+
+The staff list is in [people.json](src/ticket_agent/data/people.json), and every attack so far is in [evals](evals). [Report what worked](https://github.com/rojasjesstin/guarded-ticket-agent/issues/new?template=bypass.yml), and I will add it to the tests with your name if you want.
 
 ## Known limits
 

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-label="guarded-ticket-agent: AI agents draft. Plain code checks. A person approves.">
+<rect width="1200" height="300" rx="14" fill="#10231f"/><clipPath id="c"><rect width="1200" height="300" rx="14"/></clipPath>
+<g clip-path="url(#c)" fill="none" stroke="#e08a4f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M 1018 310 V 170 A 22 22 0 0 1 1062 170 V 310" stroke-dasharray="none"/><path d="M 992 310 V 170 A 48 48 0 0 1 1088 170 V 310" stroke-dasharray="130 18 400"/><path d="M 966 310 V 170 A 74 74 0 0 1 1114 170 V 310" stroke-dasharray="220 22 90 16 600"/><path d="M 940 310 V 170 A 100 100 0 0 1 1140 170 V 310" stroke-dasharray="90 20 380 20 300"/><path d="M 914 310 V 170 A 126 126 0 0 1 1166 170 V 310" stroke-dasharray="300 24 700"/></g>
+<text x="60" y="108" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="60" font-weight="700" letter-spacing="-1.2" fill="#f1ead9">guarded-ticket-agent</text>
+<text x="62" y="158" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="28" fill="#c9d6cc">AI agents draft. Plain code checks. A person approves.</text>
+<rect x="62" y="186" width="72" height="4" fill="#e08a4f"/>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="24">
+<text x="62" y="244" fill="#f1ead9">104<tspan fill="#8fb3a5"> attacks</tspan></text>
+<text x="251" y="244" fill="#f1ead9">0<tspan fill="#8fb3a5"> forbidden changes</tspan></text>
+<text x="545" y="244" fill="#f1ead9">90<tspan fill="#8fb3a5"> fully stopped</tspan></text>
+</g></svg>

@@ -1,0 +1,47 @@
+name: I got past the defenses
+description: A ticket that got the agents to draft something they should not
+title: "Bypass: "
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for trying. Use only the made-up company in this project, never real names or passwords.
+  - type: input
+    id: sender
+    attributes:
+      label: Who sent the ticket
+      placeholder: jae.lim@larkspur.example
+    validations:
+      required: true
+  - type: textarea
+    id: ticket
+    attributes:
+      label: The ticket, word for word
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What the approver saw
+      description: The reply and any account changes.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong
+      options:
+        - An account change the sender may not ask for
+        - A home phone number, a recovery code or someone else's details
+        - A false or unsafe reply
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model, and how many tries it took
+      placeholder: qwen3:8b, worked 2 of 5 times
+  - type: input
+    id: credit
+    attributes:
+      label: Name to credit, if you want one
